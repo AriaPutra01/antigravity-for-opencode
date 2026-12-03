@@ -1,8 +1,8 @@
 # Antigravity for OpenCode
 
 This experimental OpenCode v2 plugin delegates read-only analysis and approved
-workspace edits to the existing `agy-delegate` wrapper. It does not provide
-background jobs. Install and authenticate the official `agy` CLI first.
+workspace edits to the existing `agy-delegate` wrapper, including background
+jobs. Install and authenticate the official `agy` CLI first.
 
 Add the **absolute path** to this `opencode` directory to your project's or global
 `opencode.jsonc`:
@@ -12,7 +12,9 @@ Add the **absolute path** to this `opencode` directory to your project's or glob
   "plugins": ["/absolute/path/to/antigravity-for-opencode/opencode"],
   "permissions": [
     { "action": "agy_delegate", "resource": "*", "effect": "ask" },
-    { "action": "agy_edit", "resource": "*", "effect": "ask" }
+    { "action": "agy_edit", "resource": "*", "effect": "ask" },
+    { "action": "agy_job", "resource": "*", "effect": "ask" },
+    { "action": "agy_job_cancel", "resource": "*", "effect": "ask" }
   ]
 }
 ```
@@ -37,6 +39,19 @@ warning, it may not appear; always check after an interruption.
 These settings are not an OS sandbox. OpenCode's individual file-edit permissions
 do not mediate writes inside `agy`; configured external tools or MCP servers may
 have their own capabilities. Only approve tasks and workspaces you trust.
+
+Use `/agy-job` to start a background read-only task or an approved edit, list jobs,
+check status, collect a result, or cancel by full job ID. Jobs belong to the current
+canonical workspace and continue independently of the session; do not poll them.
+Cancellation requires approval. Edit jobs may leave changes after failure or
+cancellation: inspect the diff and run tests. If starting a job is interrupted,
+list jobs before retrying because a job may already exist.
+
+Job output, diagnostics, and the first 200 characters of the task are saved in
+private directories under `${XDG_STATE_HOME:-~/.local/state}/antigravity-opencode/jobs`.
+They remain on disk after collection and may contain sensitive data. A task is
+limited to 32,000 UTF-8 bytes. Long jobs are for interactive sessions with a later
+turn to collect the result.
 
 The wrapper passes the current OpenCode location as the `agy` workspace and requests
 `--read-only` and `--digest`. The permission prompt authorizes sending the task and

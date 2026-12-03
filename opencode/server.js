@@ -1,15 +1,16 @@
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { registerJobs } from "./jobs.js"
 
 const wrapper = fileURLToPath(new URL("../bin/agy-delegate", import.meta.url))
 const outputLimit = 32_000
 
-export function runDelegate(executable, args, cwd, signal, input) {
+export function runDelegate(executable, args, cwd, signal, input, env = process.env) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error("Delegation cancelled"))
     const child = spawn(executable, args, {
       cwd,
-      env: process.env,
+      env,
       detached: process.platform !== "win32",
       stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     })
@@ -64,7 +65,7 @@ export default {
   id: "antigravity",
   async setup(ctx) {
     await ctx.permission.hook("evaluate", (event) => {
-      if (event.action === "agy_edit") event.effect = "ask"
+      if (event.action === "agy_edit" || event.action === "agy_job_cancel") event.effect = "ask"
     })
     await ctx.tool.transform((editor) => {
       editor.namespace({ name: "agy", description: "Antigravity CLI delegation" })
@@ -163,6 +164,7 @@ export default {
         },
       })
     })
+    await registerJobs(ctx, runDelegate)
     await ctx.command.transform((editor) => {
       editor.add({
         name: "agy-delegate",
@@ -171,6 +173,16 @@ export default {
           await ctx.session.prompt({
             ...prompt, sessionID, delivery,
             text: `Use the agy_delegate tool for this read-only analysis. Verify important findings independently and report failures honestly.\n\n${prompt.text}`,
+          })
+        },
+      })
+      editor.add({
+        name: "agy-job",
+        description: "Start or manage an Antigravity background job",
+        execute: async ({ sessionID, prompt, delivery }) => {
+          await ctx.session.prompt({
+            ...prompt, sessionID, delivery,
+            text: `Use the agy_job tool to start, list, check, collect, or cancel this background job. Never wait or poll; report its ID and status. For edit jobs, inspect the workspace and diff after completion, failure, or cancellation, and run relevant tests.\n\n${prompt.text}`,
           })
         },
       })
