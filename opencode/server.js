@@ -129,15 +129,33 @@ export default {
             action: "agy_edit",
             resources: [ctx.location.directory],
             save: [],
-            metadata: { task: input.task, mode: "workspace edits" },
+            metadata: {
+              task: input.task,
+              mode: "workspace edits",
+              warning: "Edits may remain after cancellation or failure; inspect the workspace and diff.",
+            },
           })
-          const result = await runDelegate(wrapper, [
-            "--mode", "accept-edits", "--settings",
-            '{"allowNonWorkspaceAccess":false,"permissions":{"deny":["command(*)"]}}',
-            "--digest", "--dir", ctx.location.directory, "--timeout", "5m",
-            "--tier", input.tier || "flash", "-",
-          ], ctx.location.directory, context.signal,
-          `${input.task}\n\nEdit workspace files only. Do not run commands, shell, tests, linters, or git. Report files changed and any limitations. The caller will inspect the diff and run tests.`)
+          if (context.signal.aborted) throw new Error("Delegation cancelled before starting")
+          const warnCancelled = () => {
+            void ctx.session.synthetic({
+              sessionID: context.sessionID,
+              text: `Antigravity edit was cancelled. Files in ${ctx.location.directory} may have changed; inspect the workspace and diff before continuing. The process may still be stopping.`,
+              resume: false,
+            }).catch((error) => console.error("Could not record Antigravity cancellation warning:", error))
+          }
+          context.signal.addEventListener("abort", warnCancelled, { once: true })
+          let result
+          try {
+            result = await runDelegate(wrapper, [
+              "--mode", "accept-edits", "--settings",
+              '{"allowNonWorkspaceAccess":false,"permissions":{"deny":["command(*)"]}}',
+              "--digest", "--dir", ctx.location.directory, "--timeout", "5m",
+              "--tier", input.tier || "flash", "-",
+            ], ctx.location.directory, context.signal,
+            `${input.task}\n\nEdit workspace files only. Do not run commands, shell, tests, linters, or git. Report files changed and any limitations. The caller will inspect the diff and run tests.`)
+          } finally {
+            context.signal.removeEventListener("abort", warnCancelled)
+          }
           const status = result.code === 0 ? "completed" : `failed (exit ${result.code ?? result.killedBy})`
           return {
             content: `Antigravity ${status}. Inspect the workspace and diff even on failure or cancellation; changes may already exist.\n${result.stdout}\n${result.stderr ? `Diagnostics:\n${result.stderr}` : ""}${result.truncated ? "\nOutput truncated." : ""}`,

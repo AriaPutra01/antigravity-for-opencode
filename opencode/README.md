@@ -29,6 +29,11 @@ have changed. The plugin uses `--mode accept-edits`, denies `command(*)`, and
 instructs `agy` not to run commands. This requires `agy` 1.5.7 or later. A dedicated
 branch or worktree is recommended.
 
+On cancellation, the plugin records a warning in the session inbox without
+automatically restarting the agent. The process may still be stopping; inspect the
+workspace and diff before continuing. If the server stops or cannot save the
+warning, it may not appear; always check after an interruption.
+
 These settings are not an OS sandbox. OpenCode's individual file-edit permissions
 do not mediate writes inside `agy`; configured external tools or MCP servers may
 have their own capabilities. Only approve tasks and workspaces you trust.

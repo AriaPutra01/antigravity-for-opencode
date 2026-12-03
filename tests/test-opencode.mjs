@@ -241,3 +241,50 @@ esac
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test("cancelled edit records a warning without resuming the agent", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "agy-opencode-cancel-"))
+  const old = { ...process.env }
+  try {
+    await writeFile(join(dir, "agy"), `#!/bin/sh
+case "$1" in
+  --help) printf '%s\\n' '--settings' '--print-timeout';;
+  models) echo 'gemini-4-hydrogen-high';;
+  *) echo 'partial change' > partial.txt; sleep 30;;
+esac
+`, { mode: 0o755 })
+    process.env.PATH = `${dir}:${old.PATH}`
+    process.env.HOME = dir
+    process.env.CLAUDE_CONFIG_DIR = join(dir, "claude")
+    process.env.CLAUDE_PLUGIN_OPTION_STRUCTURED_OUTPUT = "off"
+    let tool
+    let warning
+    await plugin.setup({
+      location: { directory: dir },
+      permission: { hook: async () => {}, assert: async () => {} },
+      session: { synthetic: async (message) => { warning = message } },
+      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "edit") tool = value } }) },
+      command: { transform: async () => {} },
+    })
+    const controller = new AbortController()
+    const running = tool.execute({ task: "edit" }, {
+      sessionID: "session", agent: "build", messageID: "message", id: "call", signal: controller.signal,
+    })
+    let partial
+    for (let i = 0; i < 100; i++) {
+      partial = await readFile(join(dir, "partial.txt"), "utf8").catch(() => "")
+      if (partial) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    assert.equal(partial.trim(), "partial change")
+    controller.abort()
+    await assert.rejects(running, /cancelled/)
+    assert.equal(warning.sessionID, "session")
+    assert.equal(warning.resume, false)
+    assert.match(warning.text, /may have changed.*inspect the workspace and diff/i)
+    assert.equal((await readFile(join(dir, "partial.txt"), "utf8")).trim(), "partial change")
+  } finally {
+    process.env = old
+    await rm(dir, { recursive: true, force: true })
+  }
+})
