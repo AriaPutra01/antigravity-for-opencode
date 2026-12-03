@@ -2,6 +2,9 @@
 
 # 🛰️ Antigravity for Claude Code
 
+> **OpenCode fork:** An experimental read-only OpenCode v2 integration is available.
+> See [`opencode/README.md`](opencode/README.md) for installation and permissions.
+
 **Run the Antigravity CLI (Gemini) as a collaborating sub-agent, right inside Claude Code.**
 ![Antigravity for Claude Code — Claude directs, Gemini executes](docs/hero.png)
 Claude conducts the judgement; Gemini does the heavy lifting — intelligent model routing across the SDLC.

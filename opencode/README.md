@@ -1,0 +1,34 @@
+# Antigravity for OpenCode
+
+This experimental OpenCode v2 plugin delegates read-only repository analysis to the
+existing `agy-delegate` wrapper. It does not provide edit or background-job tools.
+Install and authenticate the official `agy` CLI first.
+
+Add the **absolute path** to this `opencode` directory to your project's or global
+`opencode.jsonc`:
+
+```jsonc
+{
+  "plugins": ["/absolute/path/to/antigravity-for-opencode/opencode"],
+  "permissions": [
+    { "action": "agy_delegate", "resource": "*", "effect": "ask" }
+  ]
+}
+```
+
+Restart the OpenCode server, then use `/agy-delegate explain the authentication flow`.
+The registered `agy_delegate` tool can also be invoked directly.
+For a diff review, have OpenCode obtain the diff and include it in the delegated
+task: read-only `agy` cannot run `git diff` itself.
+
+The wrapper passes the current OpenCode location as the `agy` workspace and requests
+`--read-only` and `--digest`. The permission prompt authorizes sending the task and
+repository context to `agy`; OpenCode's per-file read rules do not mediate reads made
+inside the external `agy` process. Review your Antigravity settings and only delegate
+repositories and data you are willing to share with its configured provider.
+Read-only is an `agy` permission configuration, not an OS sandbox.
+
+The wrapper still reads its existing `CLAUDE_PLUGIN_OPTION_*` environment variables
+and, if present, Claude plugin settings. No credentials are copied into OpenCode.
+Verify the returned findings independently. Output is capped at 32,000 characters
+per stream. Use `node --test tests/test-opencode.mjs` for the plugin's offline tests.
