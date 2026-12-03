@@ -49,6 +49,9 @@ jobs:
       - name: OpenCode integration tests (stubs agy; no network)
         run: node --test tests/test-opencode.mjs
 
+      - name: Shared wrapper tests (stubs agy; no network)
+        run: node --test tests/test-wrapper.mjs
+
   # CONTRIBUTING targets /bin/bash 3.2 and BSD userland and says outright that testing
   # on Linux only will not catch violations. 0.25.2's CPU spin reproduced only on
   # 3.2.57. This job runs the same suite on macOS with the SYSTEM bash first on PATH,
@@ -84,3 +87,6 @@ jobs:
 
       - name: OpenCode integration tests (stubs agy; no network)
         run: node --test tests/test-opencode.mjs
+
+      - name: Shared wrapper tests (stubs agy; no network)
+        run: node --test tests/test-wrapper.mjs

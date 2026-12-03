@@ -690,15 +690,7 @@ for s in agy-delegate.sh agy-handoff.sh agy-job.sh agy-cost-compare.sh cloud-deb
   fi
 done
 
-# 4b. SessionStart / PreToolUse / UserPromptSubmit hooks executable
-for h in check-agy.sh inject-policy.sh validate-delegate-bash.sh nudge-delegation.sh; do
-  if [ -x "$ROOT/hooks/$h" ]; then ok "hooks/$h executable"; else
-    bad "hooks/$h not executable"; info "fix: chmod +x \"$ROOT/hooks/$h\""
-  fi
-done
-
-# 4b2. bin/ entrypoints executable (added to the Bash-tool PATH; commands/skills call
-#      these bare names — $CLAUDE_PLUGIN_ROOT is not exported to model-run Bash, issue #11)
+# 4b. bin/ entrypoints executable
 for b in agy-delegate agy-handoff agy-job agy-cost-compare agy-doctor cloud-debug agy-trace measure-session agy-media agy-migrate; do
   if [ -x "$ROOT/bin/$b" ]; then ok "bin/$b executable"; else
     bad "bin/$b not executable"; info "fix: chmod +x \"$ROOT/bin/$b\""
@@ -715,10 +707,6 @@ if grep -qi microsoft /proc/version 2>/dev/null || [ -n "${WSL_DISTRO_NAME:-}" ]
     *) ok "WSL detected; workspace is on the Linux filesystem" ;;
   esac
 fi
-
-# 5. plugin version
-PJ="$ROOT/.claude-plugin/plugin.json"
-[ -f "$PJ" ] && ok "plugin: $(sed -n 's/.*"version"[: ]*"\([^"]*\)".*/v\1/p' "$PJ" | head -1)"
 
 echo ""
 if [ "$FAIL" -eq 0 ]; then echo "All checks passed — ready to delegate."; else

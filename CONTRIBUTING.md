@@ -12,6 +12,7 @@ Follow the local installation instructions in [README.md](README.md).
 
 ```bash
 node --test tests/test-opencode.mjs
+node --test tests/test-wrapper.mjs
 bash tests/run-tests.sh
 shellcheck --severity=error scripts/*.sh tests/*.sh hooks/*.sh
 ```

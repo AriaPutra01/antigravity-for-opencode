@@ -77,12 +77,13 @@ configuration behavior, and cancellation limitations.
 
 ```bash
 node --test tests/test-opencode.mjs
+node --test tests/test-wrapper.mjs
 bash tests/run-tests.sh
 ```
 
-The first suite exercises the OpenCode plugin with a stub CLI. The second retains
-the upstream wrapper regression tests and currently also checks legacy Claude
-integration files while those dependencies are being separated.
+The first two suites independently exercise the OpenCode plugin and shared wrapper
+with a stub CLI. The third retains the upstream regression tests and currently also
+checks legacy Claude integration files while those dependencies are being separated.
 
 ## Attribution and license
 
