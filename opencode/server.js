@@ -63,6 +63,9 @@ export function runDelegate(executable, args, cwd, signal, input) {
 export default {
   id: "antigravity",
   async setup(ctx) {
+    await ctx.permission.hook("evaluate", (event) => {
+      if (event.action === "agy_edit") event.effect = "ask"
+    })
     await ctx.tool.transform((editor) => {
       editor.namespace({ name: "agy", description: "Antigravity CLI delegation" })
       editor.add({
@@ -102,6 +105,45 @@ export default {
           }
         },
       })
+      editor.add({
+        name: "edit",
+        description: "Delegate workspace file edits to Antigravity after user approval. Shell commands are denied; the caller must inspect the diff and run tests.",
+        input: {
+          type: "object",
+          properties: {
+            task: { type: "string", minLength: 1, description: "Specific file-editing task" },
+            tier: { type: "string", enum: ["flash", "flash-lo", "pro"] },
+          },
+          required: ["task"],
+          additionalProperties: false,
+        },
+        options: { namespace: "agy", codemode: false },
+        execute: async (input, context) => {
+          if (!input.task?.trim() || (input.tier && !["flash", "flash-lo", "pro"].includes(input.tier))) {
+            throw new Error("A task and a valid tier are required")
+          }
+          await ctx.permission.assert({
+            sessionID: context.sessionID,
+            agent: context.agent,
+            source: { type: "tool", messageID: context.messageID, id: context.id },
+            action: "agy_edit",
+            resources: [ctx.location.directory],
+            save: [],
+            metadata: { task: input.task, mode: "workspace edits" },
+          })
+          const result = await runDelegate(wrapper, [
+            "--mode", "accept-edits", "--settings",
+            '{"allowNonWorkspaceAccess":false,"permissions":{"deny":["command(*)"]}}',
+            "--digest", "--dir", ctx.location.directory, "--timeout", "5m",
+            "--tier", input.tier || "flash", "-",
+          ], ctx.location.directory, context.signal,
+          `${input.task}\n\nEdit workspace files only. Do not run commands, shell, tests, linters, or git. Report files changed and any limitations. The caller will inspect the diff and run tests.`)
+          const status = result.code === 0 ? "completed" : `failed (exit ${result.code ?? result.killedBy})`
+          return {
+            content: `Antigravity ${status}. Inspect the workspace and diff even on failure or cancellation; changes may already exist.\n${result.stdout}\n${result.stderr ? `Diagnostics:\n${result.stderr}` : ""}${result.truncated ? "\nOutput truncated." : ""}`,
+          }
+        },
+      })
     })
     await ctx.command.transform((editor) => {
       editor.add({
@@ -111,6 +153,16 @@ export default {
           await ctx.session.prompt({
             ...prompt, sessionID, delivery,
             text: `Use the agy_delegate tool for this read-only analysis. Verify important findings independently and report failures honestly.\n\n${prompt.text}`,
+          })
+        },
+      })
+      editor.add({
+        name: "agy-edit",
+        description: "Delegate approved workspace file edits to Antigravity",
+        execute: async ({ sessionID, prompt, delivery }) => {
+          await ctx.session.prompt({
+            ...prompt, sessionID, delivery,
+            text: `Use the agy_edit tool for this file-editing task. After it finishes, inspect the workspace and diff even if it fails or is cancelled; run relevant tests yourself. Report verification and limitations.\n\n${prompt.text}`,
           })
         },
       })

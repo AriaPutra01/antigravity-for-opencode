@@ -2,7 +2,7 @@
 
 # 🛰️ Antigravity for Claude Code
 
-> **OpenCode fork:** An experimental read-only OpenCode v2 integration is available.
+> **OpenCode fork:** An experimental OpenCode v2 integration is available.
 > See [`opencode/README.md`](opencode/README.md) for installation and permissions.
 
 **Run the Antigravity CLI (Gemini) as a collaborating sub-agent, right inside Claude Code.**

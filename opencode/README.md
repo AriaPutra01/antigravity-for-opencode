@@ -1,8 +1,8 @@
 # Antigravity for OpenCode
 
-This experimental OpenCode v2 plugin delegates read-only repository analysis to the
-existing `agy-delegate` wrapper. It does not provide edit or background-job tools.
-Install and authenticate the official `agy` CLI first.
+This experimental OpenCode v2 plugin delegates read-only analysis and approved
+workspace edits to the existing `agy-delegate` wrapper. It does not provide
+background jobs. Install and authenticate the official `agy` CLI first.
 
 Add the **absolute path** to this `opencode` directory to your project's or global
 `opencode.jsonc`:
@@ -11,7 +11,8 @@ Add the **absolute path** to this `opencode` directory to your project's or glob
 {
   "plugins": ["/absolute/path/to/antigravity-for-opencode/opencode"],
   "permissions": [
-    { "action": "agy_delegate", "resource": "*", "effect": "ask" }
+    { "action": "agy_delegate", "resource": "*", "effect": "ask" },
+    { "action": "agy_edit", "resource": "*", "effect": "ask" }
   ]
 }
 ```
@@ -20,6 +21,17 @@ Restart the OpenCode server, then use `/agy-delegate explain the authentication 
 The registered `agy_delegate` tool can also be invoked directly.
 For a diff review, have OpenCode obtain the diff and include it in the delegated
 task: read-only `agy` cannot run `git diff` itself.
+
+Use `/agy-edit <task>` to delegate workspace file edits. Each edit delegation asks
+for approval, including the workspace path and task. OpenCode must review the diff
+and run relevant tests, including after errors or cancellation: files may already
+have changed. The plugin uses `--mode accept-edits`, denies `command(*)`, and
+instructs `agy` not to run commands. This requires `agy` 1.5.7 or later. A dedicated
+branch or worktree is recommended.
+
+These settings are not an OS sandbox. OpenCode's individual file-edit permissions
+do not mediate writes inside `agy`; configured external tools or MCP servers may
+have their own capabilities. Only approve tasks and workspaces you trust.
 
 The wrapper passes the current OpenCode location as the `agy` workspace and requests
 `--read-only` and `--digest`. The permission prompt authorizes sending the task and

@@ -17,8 +17,9 @@ test("delegate registers a read-only tool and preserves arguments", async () => 
     let tool
     let command
     await plugin.setup({
-      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { tool = value } }) },
-      command: { transform: async (fn) => fn({ add(value) { command = value } }) },
+      permission: { hook: async () => {} },
+      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "delegate") tool = value } }) },
+      command: { transform: async (fn) => fn({ add(value) { if (value.name === "agy-delegate") command = value } }) },
     })
     assert.equal(tool.name, "delegate")
     assert.equal(command.name, "agy-delegate")
@@ -48,8 +49,8 @@ test("permission rejection stops delegation before starting agy", async () => {
   let tool
   await plugin.setup({
     location: { directory: "/example" },
-    permission: { assert: async () => { throw new Error("permission denied") } },
-    tool: { transform: async (fn) => fn({ namespace() {}, add(value) { tool = value } }) },
+    permission: { hook: async () => {}, assert: async () => { throw new Error("permission denied") } },
+    tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "delegate") tool = value } }) },
     command: { transform: async () => {} },
   })
   await assert.rejects(tool.execute({ task: "inspect" }, {
@@ -79,8 +80,8 @@ esac
     let permission
     await plugin.setup({
       location: { directory: dir },
-      permission: { assert: async (request) => { permission = request } },
-      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { tool = value } }) },
+      permission: { hook: async () => {}, assert: async (request) => { permission = request } },
+      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "delegate") tool = value } }) },
       command: { transform: async () => {} },
     })
     const result = await tool.execute({ task: "Analyze the repo" }, {
@@ -129,6 +130,112 @@ esac
     const auth = await runDelegate(wrapper, args, dir, new AbortController().signal)
     assert.equal(auth.code, 11)
     assert.match(auth.stderr, /AUTH_REQUIRED/)
+  } finally {
+    process.env = old
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("edit asks for approval and passes restricted settings to agy", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "agy-opencode-edit-"))
+  const old = { ...process.env }
+  try {
+    await writeFile(join(dir, "agy"), `#!/bin/sh
+case "$1" in
+  --help) printf '%s\\n' '--settings' '--print-timeout';;
+  models) echo 'gemini-4-hydrogen-high';;
+  *) printf '%s\\n' "$@" > "$AGY_TEST_ARGS"; echo 'edited';;
+esac
+`, { mode: 0o755 })
+    process.env.PATH = `${dir}:${old.PATH}`
+    process.env.HOME = dir
+    process.env.CLAUDE_CONFIG_DIR = join(dir, "claude")
+    process.env.CLAUDE_PLUGIN_OPTION_STRUCTURED_OUTPUT = "off"
+    process.env.AGY_TEST_ARGS = join(dir, "args")
+    let tool
+    let hook
+    let permission
+    let command
+    await plugin.setup({
+      location: { directory: dir },
+      permission: {
+        hook: async (name, fn) => { assert.equal(name, "evaluate"); hook = fn },
+        assert: async (request) => { permission = request },
+      },
+      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "edit") tool = value } }) },
+      command: { transform: async (fn) => fn({ add(value) { if (value.name === "agy-edit") command = value } }) },
+    })
+    assert.equal(command.name, "agy-edit")
+    const event = { action: "agy_edit", effect: "allow" }
+    hook(event)
+    assert.equal(event.effect, "ask")
+    const other = { action: "read", effect: "allow" }
+    hook(other)
+    assert.equal(other.effect, "allow")
+    const result = await tool.execute({ task: "Edit the fixture" }, {
+      sessionID: "session", agent: "build", messageID: "message", id: "call",
+      signal: new AbortController().signal,
+    })
+    assert.equal(permission.action, "agy_edit")
+    assert.deepEqual(permission.resources, [dir])
+    assert.deepEqual(permission.save, [])
+    assert.match(result.content, /Antigravity completed/)
+    assert.match(result.content, /Inspect the workspace and diff even on failure/)
+    const args = await readFile(process.env.AGY_TEST_ARGS, "utf8")
+    assert.match(args, /--mode\naccept-edits/)
+    assert.match(args, /"allowNonWorkspaceAccess":false/)
+    assert.match(args, /"deny":\["command\(\*\)"\]/)
+    assert.match(args, /Do not run commands/)
+    assert.doesNotMatch(args, /--dangerously-skip-permissions/)
+  } finally {
+    process.env = old
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("edit permission rejection prevents delegation", async () => {
+  let tool
+  await plugin.setup({
+    location: { directory: "/example" },
+    permission: { hook: async () => {}, assert: async () => { throw new Error("permission denied") } },
+    tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "edit") tool = value } }) },
+    command: { transform: async () => {} },
+  })
+  await assert.rejects(tool.execute({ task: "edit" }, {
+    sessionID: "session", agent: "build", messageID: "message", id: "call",
+    signal: new AbortController().signal,
+  }), /permission denied/)
+})
+
+test("failed edit reports that partial changes need review", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "agy-opencode-partial-"))
+  const old = { ...process.env }
+  try {
+    await writeFile(join(dir, "agy"), `#!/bin/sh
+case "$1" in
+  --help) printf '%s\\n' '--settings' '--print-timeout';;
+  models) echo 'gemini-4-hydrogen-high';;
+  *) echo 'partial change' > partial.txt; echo 'authentication required' >&2; exit 1;;
+esac
+`, { mode: 0o755 })
+    process.env.PATH = `${dir}:${old.PATH}`
+    process.env.HOME = dir
+    process.env.CLAUDE_CONFIG_DIR = join(dir, "claude")
+    process.env.CLAUDE_PLUGIN_OPTION_STRUCTURED_OUTPUT = "off"
+    let tool
+    await plugin.setup({
+      location: { directory: dir },
+      permission: { hook: async () => {}, assert: async () => {} },
+      tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "edit") tool = value } }) },
+      command: { transform: async () => {} },
+    })
+    const result = await tool.execute({ task: "edit" }, {
+      sessionID: "session", agent: "build", messageID: "message", id: "call",
+      signal: new AbortController().signal,
+    })
+    assert.match(result.content, /failed \(exit 11\)/)
+    assert.match(result.content, /changes may already exist/)
+    assert.equal((await readFile(join(dir, "partial.txt"), "utf8")).trim(), "partial change")
   } finally {
     process.env = old
     await rm(dir, { recursive: true, force: true })
