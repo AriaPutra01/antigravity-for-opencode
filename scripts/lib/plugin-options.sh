@@ -14,6 +14,7 @@
 # strings are never prematurely terminated by an apostrophe in code or comments.
 
 load_plugin_options() {
+  [ "${AGY_IGNORE_CLAUDE_CONFIG:-}" = "1" ] && return 0
   local cfg="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/settings.json" out
   if [ ! -f "$cfg" ] || ! command -v python3 >/dev/null 2>&1; then return 0; fi
   out="$(python3 -c '

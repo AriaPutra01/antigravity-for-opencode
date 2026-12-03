@@ -3,6 +3,7 @@ import { lstat, mkdir, realpath } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { opencodeEnv } from "./env.js"
 
 const jobScript = fileURLToPath(new URL("../bin/agy-job", import.meta.url))
 const idPattern = /^\d{8}-\d{6}-\d+-\d+$/
@@ -62,7 +63,7 @@ export async function registerJobs(ctx, runDelegate) {
         if (!info.isDirectory() || (info.mode & 0o077) !== 0 || (process.getuid && info.uid !== process.getuid())) {
           throw new Error("Job registry must be a private directory owned by the current user")
         }
-        const env = { ...process.env, ANTIGRAVITY_JOBS: registry }
+        const env = { ...opencodeEnv(), ANTIGRAVITY_JOBS: registry }
         delete env.AGY_DELEGATE
         let args
         if (input.action === "start") {

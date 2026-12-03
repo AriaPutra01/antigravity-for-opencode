@@ -32,5 +32,3 @@ security:
       - any-glob-to-any-file:
           - 'hooks/validate-delegate-bash.sh'
           - 'SECURITY.md'
-          - '.github/workflows/claude-review-external.yml'
-          - '.github/workflows/quorum-review.yml'

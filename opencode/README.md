@@ -60,7 +60,9 @@ inside the external `agy` process. Review your Antigravity settings and only del
 repositories and data you are willing to share with its configured provider.
 Read-only is an `agy` permission configuration, not an OS sandbox.
 
-The wrapper still reads its existing `CLAUDE_PLUGIN_OPTION_*` environment variables
-and, if present, Claude plugin settings. No credentials are copied into OpenCode.
-Verify the returned findings independently. Output is capped at 32,000 characters
-per stream. Use `node --test tests/test-opencode.mjs` for the plugin's offline tests.
+OpenCode delegations do not read Claude plugin settings or inherit
+`CLAUDE_PLUGIN_OPTION_*` values. If an earlier version relied on those values,
+choose the tier explicitly instead; other Claude-specific plugin options no longer
+apply. No credentials are copied into OpenCode. Verify returned findings
+independently. Output is capped at 32,000 characters per stream. Use
+`node --test tests/test-opencode.mjs` for the plugin's offline tests.

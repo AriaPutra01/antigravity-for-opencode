@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { registerJobs } from "./jobs.js"
+import { opencodeEnv } from "./env.js"
 
 const wrapper = fileURLToPath(new URL("../bin/agy-delegate", import.meta.url))
 const outputLimit = 32_000
@@ -99,7 +100,7 @@ export default {
             "--read-only", "--digest", "--dir", ctx.location.directory,
             "--timeout", "5m", "--tier", input.tier || "flash", "-",
           ], ctx.location.directory, context.signal,
-          `${input.task}\n\nRead-only constraints: Do not use command, run_command, shell, or terminal tools. Use available file-reading and search tools instead. Do not modify files. If the task cannot be completed without a command, report the limitation and stop.`)
+          `${input.task}\n\nRead-only constraints: Do not use command, run_command, shell, or terminal tools. Use available file-reading and search tools instead. Do not modify files. If the task cannot be completed without a command, report the limitation and stop.`, opencodeEnv())
           const status = result.code === 0 ? "completed" : `failed (exit ${result.code ?? result.killedBy})`
           return {
             content: `Antigravity ${status}.\n${result.stdout}\n${result.stderr ? `Diagnostics:\n${result.stderr}` : ""}${result.truncated ? "\nOutput truncated." : ""}`,
@@ -153,7 +154,7 @@ export default {
               "--digest", "--dir", ctx.location.directory, "--timeout", "5m",
               "--tier", input.tier || "flash", "-",
             ], ctx.location.directory, context.signal,
-            `${input.task}\n\nEdit workspace files only. Do not run commands, shell, tests, linters, or git. Report files changed and any limitations. The caller will inspect the diff and run tests.`)
+            `${input.task}\n\nEdit workspace files only. Do not run commands, shell, tests, linters, or git. Report files changed and any limitations. The caller will inspect the diff and run tests.`, opencodeEnv())
           } finally {
             context.signal.removeEventListener("abort", warnCancelled)
           }

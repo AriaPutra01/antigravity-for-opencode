@@ -6,6 +6,7 @@ import { test } from "node:test"
 import { spawnSync } from "node:child_process"
 import plugin, { runDelegate } from "../opencode/server.js"
 import { registerJobs } from "../opencode/jobs.js"
+import { opencodeEnv } from "../opencode/env.js"
 
 test("delegate registers a read-only tool and preserves arguments", async () => {
   const dir = await mkdtemp(join(tmpdir(), "agy-opencode-"))
@@ -74,7 +75,12 @@ esac
 `, { mode: 0o755 })
     process.env.PATH = `${dir}:${old.PATH}`
     process.env.HOME = dir
-    process.env.CLAUDE_CONFIG_DIR = join(dir, "claude")
+    await mkdir(join(dir, ".claude"))
+    await writeFile(join(dir, ".claude", "settings.json"), JSON.stringify({
+      pluginConfigs: { antigravity: { options: { tier_flash: "Poison Config" } } },
+    }))
+    process.env.CLAUDE_CONFIG_DIR = join(dir, ".claude")
+    process.env.CLAUDE_PLUGIN_OPTION_TIER_FLASH = "Poison Environment"
     process.env.CLAUDE_PLUGIN_OPTION_STRUCTURED_OUTPUT = "off"
     process.env.AGY_TEST_ARGS = join(dir, "args")
     process.env.AGY_TEST_CWD = join(dir, "cwd")
@@ -101,8 +107,51 @@ esac
     assert.match(args, /"allowNonWorkspaceAccess":false/)
     assert.match(args, /Analyze the repo/)
     assert.match(args, /Do not use command, run_command, shell, or terminal tools/)
+    assert.doesNotMatch(args, /Poison Config|Poison Environment/)
   } finally {
     process.env = old
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("OpenCode subprocesses ignore Claude options but preserve agy configuration", () => {
+  const old = { ...process.env }
+  try {
+    process.env.CLAUDE_CONFIG_DIR = "/some/claude"
+    process.env.CLAUDE_PLUGIN_OPTION_TIER_FLASH = "unrelated"
+    process.env.AGY_BLOCK_CONSUMER_OAUTH = "1"
+    const env = opencodeEnv()
+    assert.equal(env.CLAUDE_CONFIG_DIR, undefined)
+    assert.equal(env.CLAUDE_PLUGIN_OPTION_TIER_FLASH, undefined)
+    assert.equal(env.AGY_IGNORE_CLAUDE_CONFIG, "1")
+    assert.equal(env.AGY_BLOCK_CONSUMER_OAUTH, "1")
+    assert.equal(process.env.CLAUDE_PLUGIN_OPTION_TIER_FLASH, "unrelated")
+  } finally {
+    process.env = old
+  }
+})
+
+test("shared wrapper can opt out of Claude configuration without changing legacy behavior", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "agy-opencode-config-"))
+  try {
+    await mkdir(join(dir, ".claude"))
+    await writeFile(join(dir, ".claude", "settings.json"), JSON.stringify({
+      pluginConfigs: { antigravity: { options: { tier_flash: "Poison Config" } } },
+    }))
+    const env = { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: join(dir, ".claude") }
+    delete env.AGY_IGNORE_CLAUDE_CONFIG
+    for (const key of Object.keys(env)) {
+      if (key.startsWith("CLAUDE_PLUGIN_OPTION_")) delete env[key]
+    }
+    const wrapper = new URL("../bin/agy-delegate", import.meta.url).pathname
+    const args = ["--print-command", "--tier", "flash", "task"]
+    const legacy = await runDelegate(wrapper, args, dir, new AbortController().signal, undefined, env)
+    assert.match(legacy.stdout, /Poison\\ Config/)
+    const isolated = await runDelegate(wrapper, args, dir, new AbortController().signal, undefined, {
+      ...env, AGY_IGNORE_CLAUDE_CONFIG: "1",
+    })
+    assert.doesNotMatch(isolated.stdout, /Poison/)
+  } finally {
     await rm(dir, { recursive: true, force: true })
   }
 })

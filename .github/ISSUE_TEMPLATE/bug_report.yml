@@ -1,55 +1,25 @@
 name: Bug report
-description: Something broken? The fields below let us diagnose in one round-trip.
+description: Report a problem with the OpenCode integration.
 labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for the report! Every environment bug fixed so far (#6, #10, #11, #15) was
-        solved by exactly the info below. Please check
-        [docs/TROUBLESHOOTING.md](https://github.com/yuting0624/antigravity-for-claude-code/blob/master/docs/TROUBLESHOOTING.md)
-        first — your issue may already have a fix or a documented workaround.
   - type: textarea
-    id: what
+    id: behavior
     attributes:
-      label: What happened, and what did you expect?
-      description: Include the exact command you ran (e.g. `/antigravity:delegate ...` or `agy-delegate ...`) and the output/error you got.
-      placeholder: |
-        Ran: /antigravity:delegate --tier pro "..."
-        Got: ...
-        Expected: ...
-    validations:
-      required: true
-  - type: textarea
-    id: doctor
-    attributes:
-      label: Output of `agy-doctor` (or `/antigravity:setup`)
-      description: Paste the full output — it includes the plugin version, agy version/auth state, and platform checks. If `agy-doctor` isn't found, say so (that itself is diagnostic — likely a pre-0.14.0 install).
-      render: text
+      label: What happened?
+      description: Include the command, expected behavior, and relevant diagnostics. Remove secrets and private data.
     validations:
       required: true
   - type: input
-    id: os
+    id: versions
     attributes:
-      label: OS / platform
-      placeholder: "macOS 15 · Ubuntu 24.04 · WSL2 (Ubuntu) · Windows 11 (Git Bash)"
+      label: Versions and platform
+      description: Include OpenCode version, agy version, OS, and plugin commit.
+      placeholder: "OpenCode 2.x; agy 1.x; macOS; commit abc123"
     validations:
       required: true
-  - type: dropdown
-    id: install
+  - type: textarea
+    id: reproduction
     attributes:
-      label: How is the plugin installed?
-      description: Marketplace and local-dev installs resolve paths differently (see #11) — this matters.
-      options:
-        - Marketplace (/plugin install antigravity@antigravity-for-claude-code)
-        - Local dev (claude --plugin-dir ...)
-        - Not sure
+      label: Steps to reproduce
     validations:
       required: true
-  - type: input
-    id: agyver
-    attributes:
-      label: agy CLI version
-      placeholder: "agy --version → 1.0.12 (also visible in doctor output)"
-    validations:
-      required: false
