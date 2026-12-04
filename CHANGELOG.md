@@ -4,6 +4,15 @@ All notable changes to the Antigravity CLI wrapper and OpenCode plugin. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/). Entries up to
 0.32.2 predate the OpenCode-only fork and describe the former Claude Code plugin.
 
+## 0.34.0
+- **Full script surface in OpenCode.** Added `handoff`, `media`, `cost_compare`, `trace`, and
+  `migrate` tools plus the `/agy-migrate` command, so the remaining `agy` scripts are reachable
+  without a shell. `handoff` can detach into the same background-job registry as `/agy-job`.
+- Added approval actions for the new external or writing tools and documented them in the
+  installation snippet.
+- `delegate`, `edit`, `handoff`, and `media` accept a validated `timeout`; `migrate` is a dry
+  run unless `apply` is true.
+
 ## 0.33.0
 - **OpenCode-only fork.** Removed the Claude Code adapter (plugin manifests, slash commands,
   agent, skills, hooks) while keeping the shared `agy` wrapper and its security regressions.

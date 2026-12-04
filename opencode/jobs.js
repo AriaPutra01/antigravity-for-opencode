@@ -9,6 +9,18 @@ const jobScript = fileURLToPath(new URL("../bin/agy-job", import.meta.url))
 const idPattern = /^\d{8}-\d{6}-\d+-\d+$/
 const tiers = ["flash", "flash-lo", "pro"]
 
+export async function jobRegistry(directory) {
+  const workspace = await realpath(directory)
+  const hash = createHash("sha256").update(workspace).digest("hex")
+  const registry = join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "antigravity-opencode", "jobs", hash)
+  await mkdir(registry, { recursive: true, mode: 0o700 })
+  const info = await lstat(registry)
+  if (!info.isDirectory() || (info.mode & 0o077) !== 0 || (process.getuid && info.uid !== process.getuid())) {
+    throw new Error("Job registry must be a private directory owned by the current user")
+  }
+  return registry
+}
+
 export async function registerJobs(ctx, runDelegate) {
   await ctx.tool.transform((editor) => {
     editor.add({
@@ -58,13 +70,7 @@ export async function registerJobs(ctx, runDelegate) {
             ...(edit || input.action === "cancel" ? { warning: "Inspect the workspace and diff after completion, failure, or cancellation; edits may remain." } : {}),
           },
         })
-        const hash = createHash("sha256").update(workspace).digest("hex")
-        const registry = join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "antigravity-opencode", "jobs", hash)
-        await mkdir(registry, { recursive: true, mode: 0o700 })
-        const info = await lstat(registry)
-        if (!info.isDirectory() || (info.mode & 0o077) !== 0 || (process.getuid && info.uid !== process.getuid())) {
-          throw new Error("Job registry must be a private directory owned by the current user")
-        }
+        const registry = await jobRegistry(workspace)
         const env = { ...opencodeEnv(), ANTIGRAVITY_JOBS: registry }
         delete env.AGY_DELEGATE
         let args

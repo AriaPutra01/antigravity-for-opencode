@@ -1,8 +1,9 @@
 # Antigravity for OpenCode
 
-This experimental OpenCode v2 plugin delegates read-only analysis and approved
-workspace edits to the existing `agy-delegate` wrapper, including background
-jobs. Install and authenticate the official `agy` CLI first.
+This experimental OpenCode v2 plugin delegates read-only analysis, approved
+workspace edits, implementation handoffs, media digests, cost comparisons, and
+background jobs to the existing `agy` wrappers. Install and authenticate the
+official `agy` CLI first.
 
 Add the **absolute path** to this `opencode` directory to your project's or global
 `opencode.jsonc`:
@@ -14,7 +15,11 @@ Add the **absolute path** to this `opencode` directory to your project's or glob
     { "action": "agy_delegate", "resource": "*", "effect": "ask" },
     { "action": "agy_edit", "resource": "*", "effect": "ask" },
     { "action": "agy_job", "resource": "*", "effect": "ask" },
-    { "action": "agy_job_cancel", "resource": "*", "effect": "ask" }
+    { "action": "agy_job_cancel", "resource": "*", "effect": "ask" },
+    { "action": "agy_handoff", "resource": "*", "effect": "ask" },
+    { "action": "agy_media", "resource": "*", "effect": "ask" },
+    { "action": "agy_cost_compare", "resource": "*", "effect": "ask" },
+    { "action": "agy_migrate", "resource": "*", "effect": "ask" }
   ]
 }
 ```
@@ -53,6 +58,14 @@ private directories under `${XDG_STATE_HOME:-~/.local/state}/antigravity-opencod
 They remain on disk after collection and may contain sensitive data. A task is
 limited to 32,000 UTF-8 bytes. Long jobs are for interactive sessions with a later
 turn to collect the result.
+
+The `handoff`, `media`, `cost_compare`, `trace`, and `migrate` tools expose the
+remaining scripts. `handoff` edits, runs the repository verification command, and
+allows one fix-up; use a worktree and inspect the diff and test output. `media` sends
+an audio, video, or image file to `agy` and writes the full transcript to a file.
+`cost_compare` measures a delegation against the conductor. `trace` reads a recorded
+transcript. `migrate` is a dry run unless `apply` is true; review the plan before
+applying. All except `trace` require approval.
 
 The wrapper passes the current OpenCode location as the `agy` workspace and requests
 `--read-only` and `--digest`. The permission prompt authorizes sending the task and

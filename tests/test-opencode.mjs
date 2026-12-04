@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { spawnSync } from "node:child_process"
-import plugin, { delegationTimeout, runDelegate } from "../opencode/server.js"
+import plugin, { costArgs, delegationTimeout, handoffArgs, mediaArgs, migrateArgs, runDelegate, traceArgs } from "../opencode/server.js"
 import { registerJobs } from "../opencode/jobs.js"
 import { opencodeEnv } from "../opencode/env.js"
 
@@ -16,8 +16,8 @@ test("OpenCode registers its own tools and commands", async () => {
     tool: { transform: async (fn) => fn({ namespace() {}, add(value) { tools.push(value.name) } }) },
     command: { transform: async (fn) => fn({ add(value) { commands.push(value.name) } }) },
   })
-  assert.deepEqual(tools.sort(), ["delegate", "doctor", "edit", "job"])
-  assert.deepEqual(commands.sort(), ["agy-delegate", "agy-doctor", "agy-edit", "agy-job"])
+  assert.deepEqual(tools.sort(), ["cost_compare", "delegate", "doctor", "edit", "handoff", "job", "media", "migrate", "trace"])
+  assert.deepEqual(commands.sort(), ["agy-delegate", "agy-doctor", "agy-edit", "agy-job", "agy-migrate"])
 })
 
 test("timeouts are validated and default to the documented value", async () => {
@@ -37,6 +37,36 @@ test("timeouts are validated and default to the documented value", async () => {
     job.execute({ action: "start", task: "inspect", timeout: "soon" }, { signal: new AbortController().signal }),
     /Timeout/,
   )
+})
+
+test("script tools build their arguments", () => {
+  assert.deepEqual(handoffArgs({ task: "x" }, "/repo"), [
+    "--dir", "/repo", "--timeout", "120m", "--tier", "flash", "-",
+  ])
+  assert.deepEqual(handoffArgs({ task: "x", tier: "pro", verify: "npm test", allowDirty: true, background: true }, "/repo"), [
+    "--dir", "/repo", "--timeout", "120m", "--tier", "pro",
+    "--verify", "npm test", "--allow-dirty", "--background", "-",
+  ])
+  assert.deepEqual(mediaArgs({ file: "a.m4a" }), ["a.m4a", "--tier", "pro", "--timeout", "15m"])
+  assert.deepEqual(mediaArgs({ file: "a.m4a", focus: "summarize", out: "t.md", convert: true, tier: "flash", timeout: "5m" }), [
+    "a.m4a", "summarize", "--out", "t.md", "--convert", "--tier", "flash", "--timeout", "5m",
+  ])
+  assert.deepEqual(costArgs({ task: "explain" }), ["explain"])
+  assert.deepEqual(costArgs({ task: "explain", tier: "pro", model: "m", effort: "high", yolo: true }), [
+    "-t", "pro", "-m", "m", "-e", "high", "--yolo", "explain",
+  ])
+  assert.deepEqual(traceArgs({}), ["--last"])
+  assert.deepEqual(traceArgs({ target: "abc" }), ["abc"])
+  assert.deepEqual(traceArgs({ mode: "audit" }), ["--audit", "--last"])
+  assert.deepEqual(traceArgs({ mode: "raw", target: "abc" }), ["--raw", "abc"])
+  assert.deepEqual(traceArgs({ mode: "list" }), ["--list", "10"])
+  assert.deepEqual(traceArgs({ mode: "list", limit: 3 }), ["--list", "3"])
+  assert.deepEqual(migrateArgs({}), [])
+  assert.deepEqual(migrateArgs({ apply: true, only: "commands", skip: "hooks", includeRepos: true, includeOrphanMemory: true, noRegisterProjects: true, roots: "/r", applyPermissions: true, uninstall: true, json: true }), [
+    "--apply", "--only", "commands", "--skip", "hooks", "--include-repos",
+    "--include-orphan-memory", "--no-register-projects", "--roots", "/r",
+    "--apply-permissions", "--uninstall", "--json",
+  ])
 })
 
 test("delegate registers a read-only tool and preserves arguments", async () => {
