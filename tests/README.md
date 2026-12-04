@@ -32,6 +32,4 @@ still mix fixture assertions with shared-wrapper checks; split those before reti
 the legacy fixture.
 
 CI also runs the upstream suite on macOS with Bash 3.2. Keep that platform coverage
-when changing the suite. The upstream changelog placement fixtures still run, but
-the pull-request comparison skips until the base branch has an OpenCode release
-version in `opencode/package.json`.
+when changing the suite.

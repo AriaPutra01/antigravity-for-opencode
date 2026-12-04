@@ -13,9 +13,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          # The optional changelog comparison needs the PR merge commit's first parent.
-          # It skips until the base has OpenCode release version metadata.
-          fetch-depth: 2
 
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck

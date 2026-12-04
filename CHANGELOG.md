@@ -1,7 +1,8 @@
 # Changelog
 
-All notable changes to **Antigravity for Claude Code**. Format loosely follows
-[Keep a Changelog](https://keepachangelog.com/); versions are in `.claude-plugin/plugin.json`.
+All notable changes to the Antigravity CLI wrapper and OpenCode plugin. Format
+loosely follows [Keep a Changelog](https://keepachangelog.com/). Entries up to
+0.32.2 predate the OpenCode-only fork and describe the former Claude Code plugin.
 
 ## 0.32.2
 
