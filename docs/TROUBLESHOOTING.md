@@ -1,11 +1,12 @@
 # Troubleshooting
 
-> Historical upstream documentation. Claude Code integrations described here are
-> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+> Adapted from the upstream Claude Code plugin. `agy`-level troubleshooting here applies
+> to this plugin unchanged; instructions specific to the former Claude Code adapter have
+> been rewritten for OpenCode. See [README](../README.md) for current usage.
 
-Symptom-first guide to every problem reported so far. **Start by running `agy-doctor`**
-(or `/antigravity:setup` inside Claude Code) — it diagnoses most of the below and prints
-the plugin version, agy version/auth route, and platform warnings.
+Symptom-first guide to every problem reported so far. **Start by running `agy-doctor`** —
+it diagnoses most of the below and prints the `agy` version, auth route, and platform
+warnings.
 
 ---
 
@@ -38,11 +39,10 @@ the plugin version, agy version/auth route, and platform warnings.
 
 **Fix:**
 - **If `AGY_BLOCK_CONSUMER_OAUTH=1` is set by mistake** and personal Consumer OAuth is
-  permitted in your environment, unset `AGY_BLOCK_CONSUMER_OAUTH` in your shell or
-  `~/.claude/settings.json` `env` (or export `AGY_ALLOW_CONSUMER_OAUTH=1` as a human-only
-  shell override when `AGY_BLOCK_CONSUMER_OAUTH=1` is inherited; both are intentionally
-  environment-only — never CLI flags — so Claude and the `antigravity-delegate` subagent
-  cannot alter policy automatically).
+  permitted in your environment, unset `AGY_BLOCK_CONSUMER_OAUTH` in your shell (or export
+  `AGY_ALLOW_CONSUMER_OAUTH=1` as a human-only shell override when
+  `AGY_BLOCK_CONSUMER_OAUTH=1` is inherited; both are intentionally environment-only —
+  never CLI flags — so the agent cannot alter policy automatically).
 - **If you hit a runtime HTTP 403 (`TOS_BLOCKED`)**: verify you are running an unmodified
   `agy` binary without credential extraction or proxying, use Antigravity's appeal path for
   re-enablement if needed, or switch to one of the Google Cloud / API-key routes below.
@@ -76,12 +76,11 @@ inside structured config (hooks/MCP) — it is **not** exported to the shell com
 model runs, so marketplace installs saw an empty path ([#11](https://github.com/yuting0624/antigravity-for-claude-code/issues/11),
 [#15](https://github.com/yuting0624/antigravity-for-claude-code/issues/15)).
 
-**Fix:** update — since 0.14.0 everything is invoked by bare names (`agy-delegate`,
-`agy-handoff`, `agy-job`, `agy-doctor`, `agy-cost-compare`) on the plugin's `bin/` PATH:
+**Fix (OpenCode):** the plugin calls the wrapper by absolute path from its own directory,
+so nothing depends on `$CLAUDE_PLUGIN_ROOT`. Update the checkout and restart OpenCode:
 
 ```
-/plugin marketplace update antigravity-for-claude-code
-/reload-plugins
+git -C <plugin-dir> pull
 ```
 
 ---
@@ -103,14 +102,14 @@ hang" instead of the misleading "not authenticated".
 
 **Fix: use WSL** (fully supported):
 1. `wsl --install` (one-time; reboot)
-2. Install Claude Code **and** the Antigravity CLI *inside* WSL; authenticate agy there
+2. Install OpenCode **and** the Antigravity CLI *inside* WSL; authenticate agy there
    (`agy models` should list models)
 3. Keep your repo on the WSL Linux filesystem (`~/project`), **not** `/mnt/c/...`
-4. Run `/antigravity:setup` from WSL — it should go green
+4. Run `agy-doctor` from WSL — it should go green
 
 ---
 
-## Everything hangs forever, and `/antigravity:setup` says the CLI is broken
+## Everything hangs forever, and `agy-doctor` says the CLI is broken
 
 **Symptom:** `agy models` and every delegation never return. `agy-doctor` reports a hung or
 unauthenticated CLI — but typing `agy models` yourself works fine. macOS and Linux, not just
@@ -201,16 +200,16 @@ whether the run admits it ([#10](https://github.com/yuting0624/antigravity-for-c
 - **Or pass `--yolo`** — the wrapper's flag, sent to agy as `--dangerously-skip-permissions`
   (agy 1.1.25 rejects a literal `--yolo`) — works across all agy versions,
   but auto-approves **all** tools, not just the write. Required anyway for Vertex AI Search / terminal when no rule covers them (for read-only web / URL research on `agy ≥ 1.4.10`, prefer `--read-only --allow-url` instead of `--yolo`; since agy 1.1.28 URL reads ask first, or add a `read_url(<target>)` rule). (`--mode accept-edits` is version-dependent: on `agy ≥ 1.5.7`, it grants in-workspace `write_file`/`edit_file` while keeping terminal commands gated; on `agy 1.1.13–1.5.6`, `--mode accept-edits` was NOT a headless write grant and denied writes just like a plain call. Earlier notes here said "soft-denied on 1.1.3"; on a build before 1.1.12 where `--mode` was ignored headless, that observation could not tell a denial apart from the flag doing nothing.)
-- Claude Code may prompt for (or in auto-mode, block) `--dangerously-skip-permissions` —
-  approve it, or pre-allow `Bash(agy-delegate*)` in your permission settings.
+- OpenCode asks for permission before a write delegation — approve it, or allow the
+  `edit` tool in your OpenCode permission settings.
 - Run write tasks on a **dedicated branch**. `--sandbox` is *not* containment: Measured on macOS with agy 1.1.19: with `--yolo`, `--sandbox` changed nothing — a write to an absolute path OUTSIDE `--dir` succeeded (rc 0), `id` ran and returned a real uid, and `curl https://example.com` returned 200. agy's own help says "terminal restrictions"; whatever it restricts, it is not those, and not in this combination. Not tested on Linux.
 - **Always verify files actually changed in your workspace** (`git status`) — never trust
   the self-report. The wrapper maps BOTH denial shapes — the soft deny (1.1.3+, and again
   from 1.1.20; measured on 1.1.25) and the 1.1.13 hard error — to **exit 15**, so you get
   an actionable message instead of a bare "empty output" or "agy exited 1".
-- Long write tasks can exceed Claude Code's ~2-min synchronous Bash limit → run them as a
-  background job: `ID=$(agy-job start --tier pro --dir . "<task>")`, then
-  `/antigravity:status`, `/antigravity:result <id>`, or `/antigravity:cancel <id>` (since 0.31.1, `agy-job cancel` terminates the full descendant process tree — measured live on Linux, CI-tested with stubs on macOS `/bin/bash 3.2`, and stub-tested for Windows Git Bash `ps -e` + `taskkill /T /F` from [#117](https://github.com/yuting0624/antigravity-for-claude-code/issues/117); `SIGSTOP` parent-freeze against hand-off respawn and `ps -p` PID-reuse checks apply on POSIX and degrade to top-down `taskkill /T /F` + `kill -0` on Git Bash/BusyBox — and records `state=cancelled`; `agy-job result` exits `2` while running and exits `0` once finished or cancelled, printing `[exit rc=...]` or `[cancelled]` on stderr; interactive sessions only).
+- Long write tasks belong in a background job instead of blocking the turn:
+  `ID=$(agy-job start --tier pro --dir . "<task>")`, then `/agy-job` or the `job` tool to
+  poll and cancel (`agy-job result <id>`, `agy-job cancel <id>`). Since 0.31.1, `agy-job cancel` terminates the full descendant process tree — measured live on Linux, CI-tested with stubs on macOS `/bin/bash 3.2`, and stub-tested for Windows Git Bash `ps -e` + `taskkill /T /F` from [#117](https://github.com/yuting0624/antigravity-for-claude-code/issues/117); `SIGSTOP` parent-freeze against hand-off respawn and `ps -p` PID-reuse checks apply on POSIX and degrade to top-down `taskkill /T /F` + `kill -0` on Git Bash/BusyBox — and records `state=cancelled`; `agy-job result` exits `2` while running and exits `0` once finished or cancelled, printing `[exit rc=...]` or `[cancelled]` on stderr.
 
 ---
 
@@ -263,7 +262,7 @@ command the task never needed.
 
 **Fix** (pick either — no Google Workspace Admin Console change needed):
 1. **Persistent OAuth login bound to a Google Cloud project (no env vars needed):** run `agy` interactively, run `/logout`, and sign back in selecting **`2. Use a Google Cloud project`** → **`1. Continue with Google Cloud`** → **`2. Pay As You Go`** (bills Vertex AI usage directly to your Google Cloud project; no seat license required) or **`1. Subscriptions`** (if your account holds an active Google Cloud **Gemini Enterprise** license; legacy Gemini Code Assist Standard/Enterprise SKUs do not entitle Antigravity). Confirm your project ID and `global` location — this saves `"auth_method": "gcp"` in `antigravity-oauth-token`.
-2. **Headless / VM / SSH via Vertex AI Application Default Credentials (`AGY_ADC_AUTH=true`):** authenticate ADC (`gcloud auth application-default login`, or attach a VM service account with Vertex AI access) and export in your shell profile (`~/.bashrc` / `~/.zshrc`, or the `"env"` block in `~/.claude/settings.json` for Claude Code):
+2. **Headless / VM / SSH via Vertex AI Application Default Credentials (`AGY_ADC_AUTH=true`):** authenticate ADC (`gcloud auth application-default login`, or attach a VM service account with Vertex AI access) and export in your shell profile (`~/.bashrc` / `~/.zshrc`):
    ```bash
    export AGY_ADC_AUTH=true
    export GOOGLE_CLOUD_PROJECT=<your-gcp-project-id>
@@ -320,20 +319,20 @@ agy conversations clean --dry-run --older-than 30d          # preview pruning (-
 
 ## Updating / checking your version
 
-Third-party marketplace plugins do **not** auto-update by default:
+This fork is installed by pointing OpenCode at the plugin directory, so an update is a
+git pull in that checkout followed by an OpenCode restart:
 
 ```
-/plugin marketplace update antigravity-for-claude-code
-/reload-plugins
+git -C <plugin-dir> pull
 ```
 
-`agy-doctor` prints the installed plugin version (last line of its checks). Fixes land as
-version bumps — see [CHANGELOG.md](../CHANGELOG.md).
+`agy-doctor` reports the `agy` CLI version and the auth route it detected; it does not
+track a plugin version. Wrapper and plugin changes land in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
 ## Still stuck?
 
-[Open a bug report](https://github.com/yuting0624/antigravity-for-claude-code/issues/new/choose)
+[Open a bug report](https://github.com/AriaPutra01/antigravity-for-opencode/issues/new/choose)
 — the template asks for your `agy-doctor` output, OS, and install method, which is
 usually everything needed to diagnose in one round-trip.

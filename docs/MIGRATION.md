@@ -1,7 +1,8 @@
 # Claude Code → Antigravity CLI: layout reference and compatibility matrix
 
-> Historical upstream documentation. Claude Code integrations described here are
-> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+> `agy-migrate` imports an existing Claude Code setup into the Antigravity CLI. This
+> reference applies to that utility; the OpenCode plugin itself is described in
+> [README](../README.md).
 
 Reference material for the standalone `agy-migrate` utility.
 Everything below was measured against **Claude Code 2.1.229** and **agy 1.1.12** on

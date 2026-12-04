@@ -73,6 +73,15 @@ continue independently of the session and are intended for interactive use.
 See [OpenCode integration details](opencode/README.md) for the job storage path,
 configuration behavior, and cancellation limitations.
 
+## Documentation
+
+- [Troubleshooting](docs/TROUBLESHOOTING.md) — `agy` authentication routes, timeouts,
+  exit codes, Windows/WSL problems, and background jobs.
+- [Migration reference](docs/MIGRATION.md) — `agy-migrate` layout and compatibility matrix.
+
+The rest of `docs/` (`AB-RESULTS.md`, `DEMO-KIT.md`, `POC-PLAYBOOK.md`) is upstream
+benchmark and demo material about the former Claude Code plugin, kept for reference.
+
 ## Development
 
 ```bash
