@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { spawnSync } from "node:child_process"
-import plugin, { runDelegate } from "../opencode/server.js"
+import plugin, { delegationTimeout, runDelegate } from "../opencode/server.js"
 import { registerJobs } from "../opencode/jobs.js"
 import { opencodeEnv } from "../opencode/env.js"
 
@@ -16,8 +16,27 @@ test("OpenCode registers its own tools and commands", async () => {
     tool: { transform: async (fn) => fn({ namespace() {}, add(value) { tools.push(value.name) } }) },
     command: { transform: async (fn) => fn({ add(value) { commands.push(value.name) } }) },
   })
-  assert.deepEqual(tools.sort(), ["delegate", "edit", "job"])
-  assert.deepEqual(commands.sort(), ["agy-delegate", "agy-edit", "agy-job"])
+  assert.deepEqual(tools.sort(), ["delegate", "doctor", "edit", "job"])
+  assert.deepEqual(commands.sort(), ["agy-delegate", "agy-doctor", "agy-edit", "agy-job"])
+})
+
+test("timeouts are validated and default to the documented value", async () => {
+  assert.equal(delegationTimeout({}, "5m"), "5m")
+  assert.equal(delegationTimeout({ timeout: "90s" }, "5m"), "90s")
+  assert.equal(delegationTimeout({ timeout: "0" }, "5m"), "0")
+  assert.throws(() => delegationTimeout({ timeout: "soon" }, "5m"), /Timeout/)
+  assert.throws(() => delegationTimeout({ timeout: "5 m" }, "5m"), /Timeout/)
+
+  let job
+  await plugin.setup({
+    permission: { hook: async () => {} },
+    tool: { transform: async (fn) => fn({ namespace() {}, add(value) { if (value.name === "job") job = value } }) },
+    command: { transform: async () => {} },
+  })
+  await assert.rejects(
+    job.execute({ action: "start", task: "inspect", timeout: "soon" }, { signal: new AbortController().signal }),
+    /Timeout/,
+  )
 })
 
 test("delegate registers a read-only tool and preserves arguments", async () => {

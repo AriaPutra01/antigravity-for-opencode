@@ -20,7 +20,8 @@ Add the **absolute path** to this `opencode` directory to your project's or glob
 ```
 
 Restart the OpenCode server, then use `/agy-delegate explain the authentication flow`.
-The registered `agy_delegate` tool can also be invoked directly.
+The registered `agy_delegate` tool can also be invoked directly. `/agy-doctor` runs the
+health check and reports the `agy` version, auth route, and plugin version.
 For a diff review, have OpenCode obtain the diff and include it in the delegated
 task: read-only `agy` cannot run `git diff` itself.
 

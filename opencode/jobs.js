@@ -22,6 +22,7 @@ export async function registerJobs(ctx, runDelegate) {
           task: { type: "string", description: "Task for a new job" },
           mode: { type: "string", enum: ["read-only", "edit"] },
           tier: { type: "string", enum: tiers },
+          timeout: { type: "string", description: "Wall-clock limit such as 10m, 600s, or 0 (default 25m)" },
         },
         required: ["action"],
         additionalProperties: false,
@@ -35,6 +36,7 @@ export async function registerJobs(ctx, runDelegate) {
           }
           if (input.mode && !["read-only", "edit"].includes(input.mode)) throw new Error("Invalid job mode")
           if (input.tier && !tiers.includes(input.tier)) throw new Error("Invalid job tier")
+          if (input.timeout && !/^[0-9]+[smh]?$/.test(input.timeout)) throw new Error("Timeout must be a duration such as 90s, 5m, or 0")
         } else if (input.action !== "list" && (typeof input.id !== "string" || !idPattern.test(input.id))) {
           throw new Error("A full valid job ID is required")
         }
@@ -72,7 +74,7 @@ export async function registerJobs(ctx, runDelegate) {
             : "Read-only: do not use command, run_command, shell, or terminal tools. Do not modify files. Use file-reading and search tools; report limitations."
           args = ["start", ...(edit
             ? ["--mode", "accept-edits", "--settings", '{"allowNonWorkspaceAccess":false,"permissions":{"deny":["command(*)"]}}']
-            : ["--read-only"]), "--digest", "--dir", workspace, "--timeout", "25m", "--tier", input.tier || "flash", "--", `${input.task}\n\n${restrictions}`]
+            : ["--read-only"]), "--digest", "--dir", workspace, "--timeout", input.timeout || "25m", "--tier", input.tier || "flash", "--", `${input.task}\n\n${restrictions}`]
         } else {
           args = [input.action, ...(input.id ? [input.id] : [])]
         }

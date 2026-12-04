@@ -4,7 +4,15 @@ import { registerJobs } from "./jobs.js"
 import { opencodeEnv } from "./env.js"
 
 const wrapper = fileURLToPath(new URL("../bin/agy-delegate", import.meta.url))
+const doctor = fileURLToPath(new URL("../bin/agy-doctor", import.meta.url))
 const outputLimit = 32_000
+const timeoutPattern = /^[0-9]+[smh]?$/
+
+export function delegationTimeout(input, fallback) {
+  const timeout = input.timeout || fallback
+  if (!timeoutPattern.test(timeout)) throw new Error("Timeout must be a duration such as 90s, 5m, or 0")
+  return timeout
+}
 
 export function runDelegate(executable, args, cwd, signal, input, env = process.env) {
   return new Promise((resolve, reject) => {
@@ -78,6 +86,7 @@ export default {
           properties: {
             task: { type: "string", minLength: 1, description: "Specific analysis task" },
             tier: { type: "string", enum: ["flash", "flash-lo", "pro"] },
+            timeout: { type: "string", description: "Wall-clock limit such as 90s, 5m, or 0 (default 5m)" },
           },
           required: ["task"],
           additionalProperties: false,
@@ -98,7 +107,7 @@ export default {
           })
           const result = await runDelegate(wrapper, [
             "--read-only", "--digest", "--dir", ctx.location.directory,
-            "--timeout", "5m", "--tier", input.tier || "flash", "-",
+            "--timeout", delegationTimeout(input, "5m"), "--tier", input.tier || "flash", "-",
           ], ctx.location.directory, context.signal,
           `${input.task}\n\nRead-only constraints: Do not use command, run_command, shell, or terminal tools. Use available file-reading and search tools instead. Do not modify files. If the task cannot be completed without a command, report the limitation and stop.`, opencodeEnv())
           const status = result.code === 0 ? "completed" : `failed (exit ${result.code ?? result.killedBy})`
@@ -115,6 +124,7 @@ export default {
           properties: {
             task: { type: "string", minLength: 1, description: "Specific file-editing task" },
             tier: { type: "string", enum: ["flash", "flash-lo", "pro"] },
+            timeout: { type: "string", description: "Wall-clock limit such as 90s, 5m, or 0 (default 5m)" },
           },
           required: ["task"],
           additionalProperties: false,
@@ -151,7 +161,7 @@ export default {
             result = await runDelegate(wrapper, [
               "--mode", "accept-edits", "--settings",
               '{"allowNonWorkspaceAccess":false,"permissions":{"deny":["command(*)"]}}',
-              "--digest", "--dir", ctx.location.directory, "--timeout", "5m",
+              "--digest", "--dir", ctx.location.directory, "--timeout", delegationTimeout(input, "5m"),
               "--tier", input.tier || "flash", "-",
             ], ctx.location.directory, context.signal,
             `${input.task}\n\nEdit workspace files only. Do not run commands, shell, tests, linters, or git. Report files changed and any limitations. The caller will inspect the diff and run tests.`, opencodeEnv())
@@ -161,6 +171,19 @@ export default {
           const status = result.code === 0 ? "completed" : `failed (exit ${result.code ?? result.killedBy})`
           return {
             content: `Antigravity ${status}. Inspect the workspace and diff even on failure or cancellation; changes may already exist.\n${result.stdout}\n${result.stderr ? `Diagnostics:\n${result.stderr}` : ""}${result.truncated ? "\nOutput truncated." : ""}`,
+          }
+        },
+      })
+      editor.add({
+        name: "doctor",
+        description: "Run the Antigravity health check (agy-doctor) and report its output.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        options: { namespace: "agy", codemode: false },
+        execute: async (_input, context) => {
+          const result = await runDelegate(doctor, [], ctx.location.directory, context.signal, undefined, opencodeEnv())
+          const status = result.code === 0 ? "passed" : `reported problems (exit ${result.code ?? result.killedBy})`
+          return {
+            content: `Antigravity doctor ${status}.\n${result.stdout}${result.stderr ? `Diagnostics:\n${result.stderr}` : ""}${result.truncated ? "\nOutput truncated." : ""}`,
           }
         },
       })
@@ -184,6 +207,16 @@ export default {
           await ctx.session.prompt({
             ...prompt, sessionID, delivery,
             text: `Use the agy_job tool to start, list, check, collect, or cancel this background job. Never wait or poll; report its ID and status. For edit jobs, inspect the workspace and diff after completion, failure, or cancellation, and run relevant tests.\n\n${prompt.text}`,
+          })
+        },
+      })
+      editor.add({
+        name: "agy-doctor",
+        description: "Check the Antigravity CLI and plugin setup",
+        execute: async ({ sessionID, prompt, delivery }) => {
+          await ctx.session.prompt({
+            ...prompt, sessionID, delivery,
+            text: `Use the agy_doctor tool and report its checks and any suggested fix. Do not attempt the fixes yourself.\n\n${prompt.text}`,
           })
         },
       })

@@ -42,6 +42,7 @@ Restart the OpenCode server after configuring the plugin.
 | `/agy-delegate <task>` | Read-only analysis. |
 | `/agy-edit <task>` | File edits after explicit approval. |
 | `/agy-job <request>` | Start, list, inspect, collect, or cancel a background job. |
+| `/agy-doctor` | Check the `agy` CLI, authentication, and plugin setup. |
 
 For example:
 
@@ -49,7 +50,11 @@ For example:
 /agy-delegate Explain the authentication flow and cite the files.
 /agy-edit Update the parser to reject empty names.
 /agy-job Start a read-only analysis of the caching layer.
+/agy-doctor
 ```
+
+The `delegate` and `edit` tools accept an optional `timeout` such as `90s`, `5m`,
+or `0` (default `5m`); background jobs default to `25m`.
 
 When a background job starts, retain its full ID. Ask `/agy-job` to check its
 status, collect the result, or cancel it. Do not wait or poll. Background jobs
