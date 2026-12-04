@@ -20,6 +20,8 @@ shellcheck --severity=error scripts/*.sh tests/*.sh tests/fixtures/legacy/*.sh
 The tests use a stub `agy` and do not need network access or credentials. The
 upstream shell suite still includes legacy Claude integration checks during the
 staged cleanup; do not remove shared-wrapper coverage when separating them.
+GitHub does not start this workflow on push in this fork, so run it manually after
+pushing: `gh workflow run CI --ref master` (or use the Actions tab).
 CI runs the suites on Linux and macOS. Shell code must remain compatible with
 macOS Bash 3.2 and BSD utilities.
 
