@@ -83,7 +83,7 @@ bash tests/run-tests.sh
 
 The first two suites independently exercise the OpenCode plugin and shared wrapper
 with a stub CLI. The third retains the upstream regression tests and currently also
-checks legacy Claude integration files while those dependencies are being separated.
+checks legacy Claude hooks while those dependencies are being separated.
 
 ## Attribution and license
 

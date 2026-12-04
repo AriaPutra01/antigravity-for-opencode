@@ -8,6 +8,18 @@ import plugin, { runDelegate } from "../opencode/server.js"
 import { registerJobs } from "../opencode/jobs.js"
 import { opencodeEnv } from "../opencode/env.js"
 
+test("OpenCode registers its own tools and commands", async () => {
+  const tools = []
+  const commands = []
+  await plugin.setup({
+    permission: { hook: async () => {} },
+    tool: { transform: async (fn) => fn({ namespace() {}, add(value) { tools.push(value.name) } }) },
+    command: { transform: async (fn) => fn({ add(value) { commands.push(value.name) } }) },
+  })
+  assert.deepEqual(tools.sort(), ["delegate", "edit", "job"])
+  assert.deepEqual(commands.sort(), ["agy-delegate", "agy-edit", "agy-job"])
+})
+
 test("delegate registers a read-only tool and preserves arguments", async () => {
   const dir = await mkdtemp(join(tmpdir(), "agy-opencode-"))
   try {

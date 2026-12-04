@@ -1100,63 +1100,8 @@ if grep -q "clipped to" <<<"$out"; then
   echo "FAIL: clip NOTE on a payload under the cap"; FAIL=$((FAIL+1));
 else echo "ok: no clip NOTE when under the cap"; PASS=$((PASS+1)); fi
 
-echo "== hooks =="
-HOOKS="$ROOT/hooks"
-
-python3 -c "import json; json.load(open('$HOOKS/policy-context.json'))" 2>/dev/null; rc=$?
-check "policy-context.json is valid JSON" 0 "$rc"
-
-out=$("$HOOKS/inject-policy.sh" 2>/dev/null); rc=$?
-check "inject-policy default on -> emits additionalContext" 0 "$rc" "additionalContext" "$out"
-check "inject-policy is cost-aware (not 'delegate everything')" 0 "$rc" "COST-AWARE" "$out"
-# the emitted stdout is a well-formed SessionStart hook payload (not just substrings)
-printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hookSpecificOutput"]["hookEventName"]=="SessionStart"' 2>/dev/null; rc=$?
-check "inject-policy emits valid SessionStart JSON" 0 "$rc"
-
-out=$(CLAUDE_PLUGIN_OPTION_CODING_POLICY=off "$HOOKS/inject-policy.sh" 2>/dev/null); rc=$?
-if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "ok: inject-policy off -> exit 0 + no output"; PASS=$((PASS+1));
-else echo "FAIL: inject-policy off (rc=$rc, out='${out:0:40}')"; FAIL=$((FAIL+1)); fi
-
-# check-agy: exits 0 whether agy is present (stub) or absent, and warns when absent
-out=$("$HOOKS/check-agy.sh" 2>/dev/null); rc=$?
-check "check-agy (agy present) -> exit 0" 0 "$rc"
-err=$( { PATH="/usr/bin:/bin" "$HOOKS/check-agy.sh" >/dev/null; } 2>&1 ); rc=$?
-check "check-agy (agy absent) -> exit 0 + warns" 0 "$rc" "not on PATH" "$err"
-
-# hooks.json structural shape (all events: command hooks referencing the plugin root)
-python3 - "$HOOKS/hooks.json" <<'PY' 2>/dev/null; rc=$?
-import json,sys
-hooks=json.load(open(sys.argv[1]))["hooks"]
-assert hooks.get("SessionStart") and hooks.get("UserPromptSubmit")
-for groups in hooks.values():
-    assert isinstance(groups,list) and groups
-    for g in groups:
-        for h in g["hooks"]:
-            assert h["type"]=="command" and "CLAUDE_PLUGIN_ROOT" in h["command"]
-PY
-check "hooks.json shape valid (SessionStart + UserPromptSubmit)" 0 "$rc"
-
-# nudge-delegation (UserPromptSubmit): advisory material only — never a mandate
-NUDGE="$HOOKS/nudge-delegation.sh"
-out=$(printf '%s' '{"prompt":"migrate every caller from APIv1 to APIv2 across the codebase"}' | "$NUDGE" 2>/dev/null); rc=$?
-check "nudge fires on bulk EN prompt" 0 "$rc" "additionalContext" "$out"
-check "nudge preserves Claude's judgment (not a mandate)" 0 "$rc" "THE JUDGMENT IS YOURS" "$out"
-printf '%s' "$out" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['hookSpecificOutput']['hookEventName']=='UserPromptSubmit'" 2>/dev/null; rc=$?
-check "nudge emits valid UserPromptSubmit JSON" 0 "$rc"
-out=$(printf '%s' '{"prompt":"リポジトリ全体のテストを網羅的に生成して"}' | "$NUDGE" 2>/dev/null); rc=$?
-check "nudge fires on bulk JA prompt" 0 "$rc" "additionalContext" "$out"
-out=$(printf '%s' '{"prompt":"fix the typo in README"}' | "$NUDGE" 2>/dev/null); rc=$?
-if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "ok: nudge silent on a small prompt"; PASS=$((PASS+1));
-else echo "FAIL: nudge fired on a small prompt (rc=$rc)"; FAIL=$((FAIL+1)); fi
-out=$(printf '%s' '{"prompt":"/antigravity:delegate migrate everything"}' | "$NUDGE" 2>/dev/null)
-if [ -z "$out" ]; then echo "ok: nudge silent when already delegating"; PASS=$((PASS+1));
-else echo "FAIL: nudge fired on an antigravity command"; FAIL=$((FAIL+1)); fi
-out=$(printf '%s' '{"prompt":"migrate all files"}' | CLAUDE_PLUGIN_OPTION_DELEGATION_NUDGE=off "$NUDGE" 2>/dev/null)
-if [ -z "$out" ]; then echo "ok: delegation_nudge=off suppresses the nudge"; PASS=$((PASS+1));
-else echo "FAIL: nudge fired while disabled"; FAIL=$((FAIL+1)); fi
-out=$(printf '%s' '{"prompt":"hello","cwd":"/home/u/migration-tool"}' | "$NUDGE" 2>/dev/null)
-if [ -z "$out" ]; then echo "ok: nudge scans only the prompt field (cwd noise ignored)"; PASS=$((PASS+1));
-else echo "FAIL: nudge matched a non-prompt field"; FAIL=$((FAIL+1)); fi
+echo "== legacy delegate guardrail =="
+HOOKS="$ROOT/tests/fixtures/legacy"
 
 echo "== delegate subagent guardrail =="
 GATE="$HOOKS/validate-delegate-bash.sh"
@@ -1219,8 +1164,7 @@ check "gate blocks redirection -> exit 2" 2 "$rc"
 # reads any file or $VAR and ships it to the external model.
 #
 # Nothing needed it: the subagent's contract says the gate blocks everything but the
-# wrapper, and commands/review.md's `git diff | agy-delegate --tier pro -` runs as the
-# MAIN Claude, which this hook does not gate (it is registered in the agent frontmatter).
+# wrapper. The former Claude review command was not gated by this hook.
 printf '%s' '{"tool_input":{"command":"git diff | agy-delegate --tier pro -"}}' | "$GATE" >/dev/null 2>&1; rc=$?
 check "gate blocks the git-diff pipeline (GHSA-hwv2-vjgj-8rcv) -> exit 2" 2 "$rc"
 # The advisory's proofs, verbatim, plus two `git` execution vectors it did not list that
@@ -1324,18 +1268,6 @@ leak_free "name-shaped token (an API key is)"    '"sk-ant-oat01-SECRETPROMPTMARK
 leak_free "plain wrong command"                  '"SECRETPROMPTMARKER --flag x"'                       'SECRETPROMPTMARKER'
 leak_free "unknown delegate option"              '"agy-delegate --SECRETPROMPTMARKER \"hi\""'          'SECRETPROMPTMARKER'
 
-AGENT="$ROOT/agents/antigravity-delegate.md"
-tl=$(grep -m1 '^tools:' "$AGENT")
-if [ "$tl" = "tools: Bash, Read, Glob" ]; then echo "ok: delegate agent tools allowlist exact (no Write/Edit)"; PASS=$((PASS+1));
-else echo "FAIL: delegate agent tools line unexpected: '$tl'"; FAIL=$((FAIL+1)); fi
-if grep -q "PreToolUse" "$AGENT" && grep -q "validate-delegate-bash.sh" "$AGENT"; then
-  echo "ok: delegate agent wires the PreToolUse Bash gate"; PASS=$((PASS+1));
-else echo "FAIL: delegate agent missing PreToolUse gate"; FAIL=$((FAIL+1)); fi
-# proactive auto-selection, WITH the judgment kept on Claude (not "delegate everything")
-if grep -q "PROACTIVELY" "$AGENT" && grep -q "break-even judgment is yours" "$AGENT"; then
-  echo "ok: delegate agent is proactive AND keeps the break-even judgment"; PASS=$((PASS+1));
-else echo "FAIL: delegate agent missing proactive-with-judgment description"; FAIL=$((FAIL+1)); fi
-
 echo "== bin/ entrypoints (issue #11: \$CLAUDE_PLUGIN_ROOT not on model-run Bash) =="
 BIN="$ROOT/bin"
 for b in agy-delegate agy-job agy-cost-compare agy-doctor cloud-debug agy-trace measure-session agy-media; do
@@ -1428,7 +1360,7 @@ while IFS= read -r wsf; do
          | grep -n '\${[A-Za-z_][A-Za-z0-9_]*//\[' | cut -d: -f1 | tr '\n' ',')"
   [ -n "$hit" ] && ws_bad="$ws_bad ${wsf#"$ROOT"/}"
 done <<EOF
-$(find "$ROOT/scripts" "$ROOT/hooks" -name "*.sh" -type f 2>/dev/null)
+$(find "$ROOT/scripts" "$HOOKS" -name "*.sh" -type f 2>/dev/null)
 EOF
 # find's stderr is discarded, so a bad path or an unreadable directory would give the
 # loop nothing and the guard would report all-clear having scanned zero files.
@@ -1452,8 +1384,7 @@ echo "== --sandbox is not sold as containment =="
 # satisfied the window. check-sandbox-claims.py judges SENTENCES, so each claim carries
 # its own negation or none.
 if python3 "$HERE/check-sandbox-claims.py" "$ROOT"/README.md "$ROOT"/docs/*.md \
-     "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md "$ROOT"/commands/*.md \
-     "$ROOT"/scripts/*.sh "$ROOT"/hooks/*.sh; then
+     "$ROOT"/scripts/*.sh "$HOOKS"/*.sh; then
   echo "ok: nothing recommends --sandbox as containment"; PASS=$((PASS+1));
 else echo "FAIL: --sandbox described as containment (see above)"; FAIL=$((FAIL+1)); fi
 # The checker is itself the guard, so a shape it misses is a silent pass. All three that
@@ -1632,7 +1563,7 @@ echo "== embedded python is not cut short by a quote =="
 # ends on a comment line, and one cut off elsewhere stops compiling. Looking for the
 # closer at the start of a line instead, as the first attempt did, false-positives on
 # hooks/nudge-delegation.sh, where it is at the end of one.
-if python3 "$HERE/check-embedded-python.py" "$ROOT"/scripts/*.sh "$ROOT"/scripts/lib/*.sh "$ROOT"/hooks/*.sh; then
+if python3 "$HERE/check-embedded-python.py" "$ROOT"/scripts/*.sh "$ROOT"/scripts/lib/*.sh "$HOOKS"/*.sh; then
   echo "ok: no embedded python is truncated by a stray quote"; PASS=$((PASS+1));
 else echo "FAIL: an embedded python block is cut short (it runs a partial program)"; FAIL=$((FAIL+1)); fi
 
@@ -1640,8 +1571,8 @@ echo "== a CHANGELOG entry cannot land in a section that already shipped =="
 # #77 filed under the released 0.27.0; #82 did it again, branching before #81 opened
 # 0.27.2 and merging after. Neither is a git conflict — different lines of the same file
 # — and both cost a later release: commit that only moved paragraphs. The rule needs the
-# base's copy of CHANGELOG.md and of plugin.json, so it can only run where there is a
-# base: CI on pull_request. Everywhere else it reports SKIPPED rather than green.
+# base's copy of CHANGELOG.md and release version metadata. If either is unavailable,
+# it reports SKIPPED rather than green.
 #
 # Fixtures first, because the checker is the guard: a shape it misses is a silent pass.
 # Each is the shape of a real PR, named for it.
@@ -1746,11 +1677,11 @@ cpc_real_base() {
 cpc_ref="$(cpc_real_base || true)"
 if [ -n "$cpc_ref" ] \
    && git -C "$ROOT" show "$cpc_ref:CHANGELOG.md" > "$TMP/cpc-realbase.md" 2>/dev/null \
-   && git -C "$ROOT" show "$cpc_ref:.claude-plugin/plugin.json" > "$TMP/cpc-realplugin.json" 2>/dev/null; then
-  cpc_bv="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
+   && git -C "$ROOT" show "$cpc_ref:opencode/package.json" > "$TMP/cpc-realplugin.json" 2>/dev/null; then
+  cpc_bv="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version", ""))' \
             "$TMP/cpc-realplugin.json" 2>/dev/null)"
   if [ -z "$cpc_bv" ]; then
-    echo "skip: CHANGELOG placement — base plugin.json unreadable at $cpc_ref"; SKIP=$((SKIP+1))
+    echo "skip: CHANGELOG placement — base OpenCode release version unavailable at $cpc_ref"; SKIP=$((SKIP+1))
   elif python3 "$HERE/check-changelog-placement.py" \
          "$TMP/cpc-realbase.md" "$ROOT/CHANGELOG.md" "$cpc_bv"; then
     echo "ok: this PR's CHANGELOG lines are in an unreleased section"; PASS=$((PASS+1))
@@ -1758,7 +1689,7 @@ if [ -n "$cpc_ref" ] \
     echo "FAIL: a CHANGELOG line lands in a released section (see above)"; FAIL=$((FAIL+1))
   fi
 else
-  echo "skip: CHANGELOG placement — no PR base in this context (CI runs it on pull_request)"
+  echo "skip: CHANGELOG placement — PR base or OpenCode release metadata unavailable"
   SKIP=$((SKIP+1))
 fi
 
@@ -1788,8 +1719,8 @@ e15_bad=""
 # diagnostic without describing what produces it, and demanding the taxonomy there is
 # noise in a line someone reads while fixing a rule. CHANGELOG.md is out because its older
 # entries describe what was true when they were written.
-E15_SURFACES="$(cd "$ROOT" && ls -1 README.md docs/*.md skills/*/SKILL.md agents/*.md \
-                  commands/*.md scripts/*.sh hooks/*.sh 2>/dev/null \
+E15_SURFACES="$(cd "$ROOT" && ls -1 README.md docs/*.md \
+                  scripts/*.sh tests/fixtures/legacy/*.sh 2>/dev/null \
                 | grep -vE '^(CHANGELOG\.md|scripts/doctor\.sh)$')"
 for f in $E15_SURFACES; do
   [ -f "$ROOT/$f" ] || continue
@@ -1812,8 +1743,8 @@ done
 # what actually happened: the --help text kept selling it while the same file's runtime
 # message retracted it three hundred lines away. Verified against the tree: no legitimate
 # line pairs these words today.
-ae_bad="$(grep -rniE 'accept-edits' "$ROOT"/README.md "$ROOT"/docs/*.md "$ROOT"/skills \
-            "$ROOT"/agents "$ROOT"/commands "$ROOT"/scripts 2>/dev/null \
+ae_bad="$(grep -rniE 'accept-edits' "$ROOT"/README.md "$ROOT"/docs/*.md \
+            "$ROOT"/scripts 2>/dev/null \
           | grep -iE 'safer|auto-appl' | sed "s|$ROOT/||" | cut -d: -f1-2 | tr '\n' ' ')"
 if [ -z "$ae_bad" ]; then
   echo "ok: no line still sells --mode accept-edits as safer or auto-applying"; PASS=$((PASS+1));
@@ -2634,7 +2565,7 @@ else echo "FAIL: job did not render 'rc=10: QUOTA' label (got: $out)"; FAIL=$((F
 if grep -q "QUOTA_EXHAUSTED" <<<"$out"; then echo "ok: job shows AGY_SIGNAL"; PASS=$((PASS+1));
 else echo "FAIL: job did not surface AGY_SIGNAL"; FAIL=$((FAIL+1)); fi
 
-echo "== plugin contract =="
+echo "== legacy hook and shared entrypoint contract =="
 python3 - "$ROOT" <<'PY'
 import json, os, re, sys, glob
 root = sys.argv[1]
@@ -2643,78 +2574,12 @@ errs = []
 def need(cond, msg):
     if not cond: errs.append(msg)
 
-pj = json.load(open(p(".claude-plugin", "plugin.json")))
-need(pj.get("name") == "antigravity", "plugin.json name != antigravity")
-need(bool(pj.get("version")), "plugin.json missing version")
-
-# SKILL.md version frontmatter must track plugin.json (PR #14 drifted them: a version
-# bump that forgets the skill leaves stale docs and breaks update recognition reasoning)
-skill_txt = open(p("skills", "antigravity", "SKILL.md")).read()
-sm = re.search(r"(?m)^version:\s*(\S+)\s*$", skill_txt)
-need(bool(sm), "SKILL.md missing version frontmatter")
-if sm: need(sm.group(1) == pj.get("version"),
-            "SKILL.md version (%s) != plugin.json version (%s)" % (sm.group(1), pj.get("version")))
-
-mp = json.load(open(p(".claude-plugin", "marketplace.json")))
-plugins = mp.get("plugins", [])
-need(bool(plugins) and plugins[0].get("source") == "./", "marketplace plugins[0].source != ./")
-need(bool(plugins) and plugins[0].get("name") == pj.get("name"), "marketplace plugin name != plugin.json name")
-
-# every hook command (all events) resolves to a real file
-hj = json.load(open(p("hooks", "hooks.json")))
-cmds = [h["command"] for groups in hj["hooks"].values() for grp in groups for h in grp["hooks"]]
-need(bool(cmds), "no hook commands")
-for c in cmds:
-    m = re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"']+)", c)
-    need(bool(m), "hook command missing CLAUDE_PLUGIN_ROOT path: " + c)
-    if m: need(os.path.isfile(p(m.group(1))), "hook references missing file: " + m.group(1))
-
-# commands, skill, and agent all carry YAML frontmatter
-for f in glob.glob(p("commands", "*.md")) + [p("skills", "antigravity", "SKILL.md"), p("agents", "antigravity-delegate.md")]:
-    need(os.path.isfile(f), "missing file: " + f)
-    if os.path.isfile(f):
-        t = open(f).read()
-        need(t.startswith("---") and t.count("---") >= 2, "no YAML frontmatter: " + os.path.basename(f))
-
-# the delegate subagent's PreToolUse gate points at a real script
-agent = open(p("agents", "antigravity-delegate.md")).read()
-m = re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"']+\.sh)", agent)
-need(bool(m), "agent PreToolUse gate path not found")
-if m: need(os.path.isfile(p(m.group(1))), "agent gate references missing file: " + m.group(1))
-
-for s in ("hooks/check-agy.sh", "hooks/inject-policy.sh", "hooks/validate-delegate-bash.sh", "hooks/nudge-delegation.sh"):
+for s in ("tests/fixtures/legacy/validate-delegate-bash.sh",):
     need(os.access(p(s), os.X_OK), "not executable: " + s)
 
-# bin/ entrypoints exist + executable (issue #11: $CLAUDE_PLUGIN_ROOT isn't exported
-# to model-run Bash, so commands/skill must call these bare names on the PATH)
+# shared bin/ entrypoints exist and are executable
 for b in ("agy-delegate", "agy-handoff", "agy-job", "agy-cost-compare", "agy-doctor", "cloud-debug", "agy-trace", "measure-session", "agy-media", "agy-migrate"):
     need(os.access(p("bin", b), os.X_OK), "bin entrypoint missing/not executable: bin/" + b)
-
-# regression guard: commands & skill must NOT invoke $CLAUDE_PLUGIN_ROOT/scripts/* — that
-# path expands empty on marketplace installs (issue #11). They must use the bin names.
-for f in glob.glob(p("commands", "*.md")) + [p("skills", "antigravity", "SKILL.md")]:
-    if os.path.isfile(f):
-        t = open(f).read()
-        need("CLAUDE_PLUGIN_ROOT}/scripts/" not in t and "CLAUDE_PLUGIN_ROOT/scripts/" not in t,
-             "invokes $CLAUDE_PLUGIN_ROOT/scripts (empty on model Bash, issue #11): " + os.path.basename(f))
-
-# regression guard: any SessionStart `additionalContext` injected into the MODEL must not
-# reference $CLAUDE_PLUGIN_ROOT — it isn't exported to model-run Bash, so the model gets an
-# empty path and the instruction fails (issue #15). Structured hook *command* fields are
-# exempt (substitution works there) — only injected context strings are checked.
-def _ctx_strings(o):
-    if isinstance(o, dict):
-        for k, v in o.items():
-            if k == "additionalContext" and isinstance(v, str): yield v
-            else: yield from _ctx_strings(v)
-    elif isinstance(o, list):
-        for x in o: yield from _ctx_strings(x)
-for hf in glob.glob(p("hooks", "*.json")):
-    try: hd = json.load(open(hf))
-    except Exception: continue
-    for ac in _ctx_strings(hd):
-        need("CLAUDE_PLUGIN_ROOT" not in ac,
-             "injected additionalContext references $CLAUDE_PLUGIN_ROOT (empty on model Bash, issue #15): " + os.path.basename(hf))
 
 if errs:
     print("CONTRACT FAIL:")
@@ -2722,7 +2587,7 @@ if errs:
     sys.exit(1)
 PY
 rc=$?
-check "plugin contract (manifests, hook/agent refs, frontmatter, exec bits)" 0 "$rc"
+check "legacy hook references and shared entrypoint executable bits" 0 "$rc"
 
 # The migration tool has its own suite: it needs a synthetic HOME rather than the
 # `agy` stub this file installs, so it runs as a child and reports one line here.
@@ -3215,7 +3080,7 @@ else echo "FAIL: single-column /model mismatch was accepted: $probe_single_bad";
 echo "== v0.31.2 Gemini 4 Neon (#122) & Issue #123 (CLI_FLAG_ERROR, timeout, write default, denied_actions) =="
 
 # 1. PR #122 polish: Neon --effort max -> (XHigh), pro --effort xhigh -> Carbon (High) fallback cap,
-#    --tier carbon -> Neon fallback, and userConfig schema checks (tier_neon, tier_carbon, timeout="")
+#    and --tier carbon -> Neon fallback.
 out_nmax=$(STUB_MODE=args "$DELEGATE" --tier pro --effort max "hi" 2>/dev/null); rc_nmax=$?
 check "pro --effort max caps display suffix to Gemini 4 Neon (XHigh)" 0 "$rc_nmax" "--model Gemini 4 Neon (XHigh)" "$out_nmax"
 out_nx_fb=$(STUB_MODE=args STUB_REJECT_MODEL="Gemini 4 Neon (XHigh)" "$DELEGATE" --tier pro --effort xhigh "hi" 2>/dev/null); rc_nx_fb=$?
@@ -3224,19 +3089,6 @@ out_cb_fb=$(STUB_MODE=args STUB_REJECT_MODEL="Gemini 4 Carbon (High)" "$DELEGATE
 check "--tier carbon falls back to Gemini 4 Neon (High) when Carbon is unavailable" 0 "$rc_cb_fb" "--model Gemini 4 Neon (High)" "$out_cb_fb"
 out_cb_remap=$(STUB_MODE=args CLAUDE_PLUGIN_OPTION_TIER_CARBON="Gemini 3.1 Pro" "$DELEGATE" --tier carbon "hi" 2>/dev/null); rc_cb_remap=$?
 check "CLAUDE_PLUGIN_OPTION_TIER_CARBON remaps --tier carbon" 0 "$rc_cb_remap" "--model Gemini 3.1 Pro" "$out_cb_remap"
-pjson_chk=$(ROOT="$ROOT" python3 - <<'PY'
-import json, os
-pj = json.load(open(os.path.join(os.environ["ROOT"], ".claude-plugin", "plugin.json")))
-uc = pj["userConfig"]
-assert pj["version"] == "0.32.2", pj["version"]
-assert uc["timeout"]["default"] == "", uc["timeout"]["default"]
-assert uc["tier_neon"]["default"] == "", uc["tier_neon"]["default"]
-assert uc["tier_carbon"]["default"] == "", uc["tier_carbon"]["default"]
-print("OK")
-PY
-)
-check "plugin.json 0.32.2 has empty default for timeout, tier_neon, and tier_carbon" 0 "$?" "OK" "$pjson_chk"
-
 # 2. Issue #123 Item 1: CLI flag / option errors -> exit 16 CLI_FLAG_ERROR (never exit 15 or 12)
 fl1_out=$(STUB_MODE=flag_undef_singular "$DELEGATE" "hi" 2>&1); fl1_rc=$?
 check "singular 'flag provided but not defined' + Usage -> exit 16 CLI_FLAG_ERROR" 16 "$fl1_rc" '"status":"CLI_FLAG_ERROR"' "$fl1_out"
@@ -3509,7 +3361,7 @@ for env_spec in "win:OSTYPE=msys:MSYSTEM=" "win:OSTYPE=cygwin:MSYSTEM=" "win:OST
   exp_kind="${env_spec%%:*}"; rest="${env_spec#*:}"
   ost_kv="${rest%%:*}"; msys_kv="${rest#*:}"
   ost_v="${ost_kv#OSTYPE=}"; msys_v="${msys_kv#MSYSTEM=}"
-  g_out=$(printf '%s' '{"tool_input":{"command":"agy-delegate --dir //evil/share/repo \"hi\""}}' | env OSTYPE="$ost_v" MSYSTEM="$msys_v" "$ROOT/hooks/validate-delegate-bash.sh" 2>&1); g_rc=$?
+  g_out=$(printf '%s' '{"tool_input":{"command":"agy-delegate --dir //evil/share/repo \"hi\""}}' | env OSTYPE="$ost_v" MSYSTEM="$msys_v" "$GATE" 2>&1); g_rc=$?
   d_out=$(env OSTYPE="$ost_v" MSYSTEM="$msys_v" "$ROOT/scripts/agy-delegate.sh" --dir '//evil/share/repo' --print-command "hi" 2>&1); d_rc=$?
   h_out=$(env OSTYPE="$ost_v" MSYSTEM="$msys_v" "$ROOT/scripts/agy-handoff.sh" --dir '//evil/share/repo' "do x" 2>&1); h_rc=$?
   g_unc=0; [ "$g_rc" -eq 2 ] && has 'UNC, Win32 device, and NT object paths' "$g_out" && g_unc=1
@@ -3858,7 +3710,7 @@ hreset
 out=$(HOME="$AH_CONS" AGY_BLOCK_CONSUMER_OAUTH=1 AGY_ALLOW_CONSUMER_OAUTH=1 STUB_JSON_CAPABLE=1 STUB_MODE=json_ok "$HANDOFF" --dir "$HREPO" --new-project off --verify "$TMP/vfy.sh" "do x" 2>&1); rc=$?
 check "agy-handoff succeeds when AGY_ALLOW_CONSUMER_OAUTH=1 overrides AGY_BLOCK_CONSUMER_OAUTH=1" 0 "$rc" "PASS" "$out"
 
-# 4. doctor.sh & hooks/check-agy.sh default-allow vs opt-in AGY_BLOCK_CONSUMER_OAUTH=1 checks
+# 4. doctor.sh default-allow vs opt-in AGY_BLOCK_CONSUMER_OAUTH=1 checks
 DOC_DEF_OUT="$(HOME="$AH_CONS" bash "$ROOT/scripts/doctor.sh" 2>&1)"; doc_def_rc=$?
 check "doctor passes (rc=0) with ok on Consumer OAuth file token by default" 0 "$doc_def_rc" "✓ auth route: consumer OAuth" "$DOC_DEF_OUT"
 check "doctor default consumer OAuth message mentions AGY_BLOCK_CONSUMER_OAUTH=1 opt-in" 0 "$doc_def_rc" "AGY_BLOCK_CONSUMER_OAUTH=1" "$DOC_DEF_OUT"
@@ -3905,28 +3757,6 @@ check "doctor passes (rc=0) with ok on GCP OAuth file token" 0 "$doc_gcp_rc" "Go
 
 DOC_GKEY_OK="$(HOME="$AH_GKEY" GEMINI_API_KEY="sk-dummy" bash "$ROOT/scripts/doctor.sh" 2>&1)"; doc_gk_rc=$?
 check "doctor passes (rc=0) with ok on modelProvider=gemini + GEMINI_API_KEY" 0 "$doc_gk_rc" "Gemini API key" "$DOC_GKEY_OK"
-
-# hooks/check-agy.sh: quiet on Consumer OAuth by default; non-blocking stderr warning (exit 0) ONLY when AGY_BLOCK_CONSUMER_OAUTH=1
-ck_def=$( { HOME="$AH_CONS" "$HOOKS/check-agy.sh" >/dev/null; } 2>&1 ); ck_def_rc=$?
-if [ "$ck_def_rc" -eq 0 ] && [ -z "$ck_def" ]; then
-  echo "ok: check-agy silent on Consumer OAuth by default (exit 0)"; PASS=$((PASS+1))
-else echo "FAIL: check-agy emitted output on Consumer OAuth by default (rc=$ck_def_rc, err=$ck_def)"; FAIL=$((FAIL+1)); fi
-
-ck_err=$( { HOME="$AH_CONS" AGY_BLOCK_CONSUMER_OAUTH=1 "$HOOKS/check-agy.sh" >/dev/null; } 2>&1 ); ck_rc=$?
-check "check-agy warns on Consumer OAuth when AGY_BLOCK_CONSUMER_OAUTH=1 while exiting 0" 0 "$ck_rc" "Consumer OAuth detected" "$ck_err"
-check "check-agy warning cites AGY_BLOCK_CONSUMER_OAUTH=1" 0 "$ck_rc" "AGY_BLOCK_CONSUMER_OAUTH=1" "$ck_err"
-ck_err_true=$( { HOME="$AH_CONS" AGY_BLOCK_CONSUMER_OAUTH=true "$HOOKS/check-agy.sh" >/dev/null; } 2>&1 ); ck_true_rc=$?
-check "check-agy warning prints actual AGY_BLOCK_CONSUMER_OAUTH=true value" 0 "$ck_true_rc" "AGY_BLOCK_CONSUMER_OAUTH=true" "$ck_err_true"
-
-ck_err2=$( { HOME="$AH_CONS" AGY_BLOCK_CONSUMER_OAUTH=1 AGY_ALLOW_CONSUMER_OAUTH=1 "$HOOKS/check-agy.sh" >/dev/null; } 2>&1 ); ck_rc2=$?
-if [ "$ck_rc2" -eq 0 ] && ! has 'Consumer OAuth' "$ck_err2"; then
-  echo "ok: check-agy silent when AGY_ALLOW_CONSUMER_OAUTH=1 overrides AGY_BLOCK_CONSUMER_OAUTH=1 (exit 0)"; PASS=$((PASS+1))
-else echo "FAIL: check-agy warned despite AGY_ALLOW_CONSUMER_OAUTH=1 (rc=$ck_rc2, err=$ck_err2)"; FAIL=$((FAIL+1)); fi
-
-ck_err3=$( { HOME="$AH_CONS" AGY_BLOCK_CONSUMER_OAUTH=1 AGY_ADC_AUTH=true "$HOOKS/check-agy.sh" >/dev/null; } 2>&1 ); ck_rc3=$?
-if [ "$ck_rc3" -eq 0 ] && ! has 'Consumer OAuth' "$ck_err3"; then
-  echo "ok: check-agy silent on compliant AGY_ADC_AUTH=true under AGY_BLOCK_CONSUMER_OAUTH=1 (exit 0)"; PASS=$((PASS+1))
-else echo "FAIL: check-agy warned under AGY_ADC_AUTH=true (rc=$ck_rc3, err=$ck_err3)"; FAIL=$((FAIL+1)); fi
 
 # 5. tier_cache_key() parity + gateway env isolation
 del_ck_gw0="$(HOME="$THOME" bash -c 'eval "$(sed -n "/^file_stat_sig()/,/^}/p; /^file_content_sig()/,/^}/p; /^tier_cache_key()/,/^}/p" "'"$DELEGATE"'")"; tier_cache_key')"
@@ -4254,7 +4084,7 @@ check_job_done() { # $1 = label, $2 = job dir, $3 = expected stdout substring
 }
 
 # Lockstep parity: every option handled by scripts/agy-delegate.sh must be handled in BOTH
-# scripts/agy-job.sh start's pre-flight scanner AND hooks/validate-delegate-bash.sh DELEGATE_*_OPTS
+# scripts/agy-job.sh start's pre-flight scanner AND the historical gate fixture.
 opt_parity="$(ROOT="$ROOT" python3 - <<'PY'
 import ast, os, re
 
@@ -4316,8 +4146,8 @@ missing_other = sorted(del_other - (job_val | job_other))
 assert not missing_val, f"value-taking options in agy-delegate missing from agy-job: {missing_val}"
 assert not missing_other, f"options in agy-delegate missing from agy-job: {missing_other}"
 
-# Also pin hooks/validate-delegate-bash.sh DELEGATE_VAL_OPTS / DELEGATE_BOOL_OPTS / DIR_OPTS / scan_opts
-gate_src = open(os.path.join(os.environ["ROOT"], "hooks", "validate-delegate-bash.sh"), encoding="utf-8").read()
+# Also pin option tables in the historical gate fixture.
+gate_src = open(os.path.join(os.environ["ROOT"], "tests", "fixtures", "legacy", "validate-delegate-bash.sh"), encoding="utf-8").read()
 def extract_py_set(name):
     m = re.search(rf'^{name}\s*=\s*(\{{.*?\}})', gate_src, re.M | re.S)
     assert m, f"{name} not found in validate-delegate-bash.sh"

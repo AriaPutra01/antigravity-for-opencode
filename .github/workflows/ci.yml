@@ -13,22 +13,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          # The CHANGELOG-placement check compares against the base. On a pull_request
-          # this checkout is the MERGE commit, so its first parent is the base tip
-          # GitHub merged onto — depth 2 is the whole history that needs, and no extra
-          # fetch step or credential. On push there is no second parent, the suite says
-          # "skip", and depth 2 costs nothing. Only this job: the macOS one stays
-          # shallow, so the check runs once per PR rather than twice.
+          # The optional changelog comparison needs the PR merge commit's first parent.
+          # It skips until the base has OpenCode release version metadata.
           fetch-depth: 2
 
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: ShellCheck (errors gate)
-        run: shellcheck --severity=error scripts/*.sh tests/*.sh hooks/*.sh
+        run: shellcheck --severity=error scripts/*.sh tests/*.sh tests/fixtures/legacy/*.sh
 
       - name: ShellCheck (warnings, advisory)
-        run: shellcheck --severity=warning scripts/*.sh tests/*.sh hooks/*.sh || true
+        run: shellcheck --severity=warning scripts/*.sh tests/*.sh tests/fixtures/legacy/*.sh || true
 
       - name: Python compile
         run: python3 -m py_compile scripts/measure-session.py
@@ -37,8 +33,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
-          for p in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "prices.json",
-                    "hooks/hooks.json", "hooks/policy-context.json"):
+          for p in ("opencode/package.json", "prices.json"):
               json.load(open(p))
               print("ok", p)
           PY

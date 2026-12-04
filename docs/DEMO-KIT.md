@@ -1,5 +1,8 @@
 # Demo kit — Experiment B (scaled build): "Image #2" SDLC multi-agent on ADK
 
+> Historical upstream documentation. Claude Code integrations described here are
+> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+
 Goal: BUILD the Image-#2 architecture (an SDLC Expert Agent that turns a feature brief
 into 要件定義 → 基本設計 → 詳細設計, each web-grounded), **deploy to Agent Engine**, and
 measure 3 arms to test whether the hybrid wins on cost **at this larger scale** (it lost

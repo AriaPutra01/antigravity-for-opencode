@@ -24,12 +24,14 @@ authentication, and consumer OAuth sections cover shared behavior and must remai
 gated while the legacy tests are removed. Several later version-specific sections
 mix shared assertions with Claude hook assertions; split those individually.
 
-The `hooks`, `delegate subagent guardrail`, and Claude plugin contract sections
-test the legacy adapter rather than OpenCode. The upstream suite also references
-legacy adapter paths in documentation checks and a small number of version-specific
-tests. Do not delete the adapter files until those references are separated without
-dropping shared assertions.
+The `delegate subagent guardrail` and legacy hook contract sections test a historical
+Claude hook fixture, not OpenCode. That fixture is isolated in `fixtures/legacy/` and
+is not loaded by the plugin. Claude slash commands, agent, skills, hooks, and plugin
+manifests have been removed from the product. Some version-specific upstream sections
+still mix fixture assertions with shared-wrapper checks; split those before retiring
+the legacy fixture.
 
 CI also runs the upstream suite on macOS with Bash 3.2. Keep that platform coverage
-when changing the suite. Locally, the upstream changelog placement check skips when
-there is no pull-request base.
+when changing the suite. The upstream changelog placement fixtures still run, but
+the pull-request comparison skips until the base branch has an OpenCode release
+version in `opencode/package.json`.

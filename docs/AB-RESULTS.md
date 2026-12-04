@@ -1,5 +1,8 @@
 # A/B results — the measured cost story
 
+> Historical upstream documentation. Claude Code integrations described here are
+> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+
 > **Headline:** on a real, scaled build the hybrid (Claude conducts, Gemini executes)
 > cut frontier-model spend **~27% vs solo Claude @ high effort and ~64% vs @ max**, at
 > **equal quality** (same `adk eval` gate) — and the cheap Gemini work isn't even counted.

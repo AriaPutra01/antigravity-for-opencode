@@ -1,6 +1,9 @@
 # Claude Code → Antigravity CLI: layout reference and compatibility matrix
 
-Reference material behind `agy-migrate` / the `migrate-to-antigravity` skill.
+> Historical upstream documentation. Claude Code integrations described here are
+> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+
+Reference material for the standalone `agy-migrate` utility.
 Everything below was measured against **Claude Code 2.1.229** and **agy 1.1.12** on
 macOS, not read off documentation — several of the behaviours contradict the docs, and
 those are called out.

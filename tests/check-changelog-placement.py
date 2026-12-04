@@ -161,7 +161,7 @@ def main(argv):
           "newest one.")
     print("If that heading is already on the base because you branched off another PR, "
           "rebasing is not enough once it has merged — open the next version's heading "
-          "and bump .claude-plugin/plugin.json and skills/antigravity/SKILL.md to match.")
+          "and update the release version metadata to match.")
     print("If you are deliberately correcting a section that has already shipped, nothing "
           "makes this pass, not even a release: PR. It is not a required check: merge over "
           "it and say in the PR body that the history edit is intended.")

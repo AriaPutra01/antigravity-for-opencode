@@ -1,5 +1,8 @@
 # PoC Playbook — measuring hybrid delegation in your org
 
+> Historical upstream documentation. Claude Code integrations described here are
+> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+
 A step-by-step method for running a **defensible** proof-of-concept of the hybrid
 (Claude conducts, agy/Gemini executes) on your own codebase — one that produces numbers
 you can put in front of decision-makers. It distills what we learned producing

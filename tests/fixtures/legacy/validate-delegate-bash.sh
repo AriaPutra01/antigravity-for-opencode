@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Historical test fixture only; OpenCode does not load this hook.
 #
 # PreToolUse(Bash) gate for the `antigravity-delegate` subagent. Claude Code's
 # subagent `tools:` field can't scope Bash to one command, so this hook is the ONLY

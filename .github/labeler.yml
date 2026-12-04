@@ -5,13 +5,7 @@
 # label a maintainer sets by hand stays.
 wrapper:
   - changed-files:
-      - any-glob-to-any-file: ['scripts/**', 'bin/**']
-hooks:
-  - changed-files:
-      - any-glob-to-any-file: ['hooks/**']
-skill:
-  - changed-files:
-      - any-glob-to-any-file: ['skills/**', 'commands/**', 'agents/**', '.claude-plugin/**']
+      - any-glob-to-any-file: ['scripts/**', 'bin/**', 'opencode/**']
 tests:
   - changed-files:
       - any-glob-to-any-file: ['tests/**']
@@ -30,5 +24,5 @@ pricing:
 security:
   - changed-files:
       - any-glob-to-any-file:
-          - 'hooks/validate-delegate-bash.sh'
+          - 'tests/fixtures/legacy/validate-delegate-bash.sh'
           - 'SECURITY.md'

@@ -1,5 +1,8 @@
 # Troubleshooting
 
+> Historical upstream documentation. Claude Code integrations described here are
+> not part of the OpenCode plugin; see [README](../README.md) for current usage.
+
 Symptom-first guide to every problem reported so far. **Start by running `agy-doctor`**
 (or `/antigravity:setup` inside Claude Code) — it diagnoses most of the below and prints
 the plugin version, agy version/auth route, and platform warnings.

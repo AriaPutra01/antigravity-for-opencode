@@ -14,7 +14,7 @@ Follow the local installation instructions in [README.md](README.md).
 node --test tests/test-opencode.mjs
 node --test tests/test-wrapper.mjs
 bash tests/run-tests.sh
-shellcheck --severity=error scripts/*.sh tests/*.sh hooks/*.sh
+shellcheck --severity=error scripts/*.sh tests/*.sh tests/fixtures/legacy/*.sh
 ```
 
 The tests use a stub `agy` and do not need network access or credentials. The
