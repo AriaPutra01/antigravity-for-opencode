@@ -4,6 +4,14 @@ All notable changes to the Antigravity CLI wrapper and OpenCode plugin. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/). Entries up to
 0.32.2 predate the OpenCode-only fork and describe the former Claude Code plugin.
 
+## 0.33.0
+- **OpenCode-only fork.** Removed the Claude Code adapter (plugin manifests, slash commands,
+  agent, skills, hooks) while keeping the shared `agy` wrapper and its security regressions.
+  The MIT license and upstream attribution are unchanged.
+- `agy-doctor` prints the plugin version from `opencode/package.json`, so a bug report can
+  name the build it came from.
+- Entries below 0.33.0 describe the former Claude Code plugin and are kept as history.
+
 ## 0.32.2
 
 - **Allow Consumer OAuth by default + optional enterprise opt-in (`AGY_BLOCK_CONSUMER_OAUTH=1`), aligned with the `2026-12-01` Antigravity Terms §6 & FAQ update — behavior change.** Google's `2026-12-01` update to `https://antigravity.google/terms` §6 and `https://antigravity.google/docs/faq` explicitly permits running the unmodified Antigravity CLI in headless mode (`agy -p`) as a tool or subagent from another harness such as Claude Code (while OAuth token extraction outside the official Antigravity runtime, modifying/bypassing the runtime or repurposing `agy` as a raw model proxy, and account sharing/pooling/reselling remain prohibited, and Terms violations affect only Antigravity access with an appeal path and no impact on the broader Google account). `scripts/lib/auth-check.sh` keeps `agy_detect_auth_route()` intact (`python3`/`python`/`py -3` probing, depth-aware pure-POSIX `awk` fallback, zero OS Keychain reads) and flips `agy_guard_consumer_oauth()` to **default-allow**: when `AGY_BLOCK_CONSUMER_OAUTH` is unset or non-truthy, `agy-delegate`, `agy-handoff`, and `agy-job start` allow Consumer OAuth cleanly with zero block and zero stderr warning; when `AGY_BLOCK_CONSUMER_OAUTH` is truthy (`1|true|on`, and `AGY_ALLOW_CONSUMER_OAUTH` is not truthy), high-confidence Consumer OAuth still blocks synchronously with **`exit 11`**, `AGY_SIGNAL {"status":"CONSUMER_OAUTH_BLOCKED",...}`, zero background job directories, and remediation instructions for Google Cloud / Vertex AI ADC / Gemini API key or unsetting `AGY_BLOCK_CONSUMER_OAUTH`.

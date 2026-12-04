@@ -111,6 +111,8 @@ test("doctor does not require legacy Claude adapter files", async () => {
     const root = fileURLToPath(new URL("../", import.meta.url))
     await cp(join(root, "scripts"), join(dir, "scripts"), { recursive: true })
     await cp(join(root, "bin"), join(dir, "bin"), { recursive: true })
+    await mkdir(join(dir, "opencode"))
+    await cp(join(root, "opencode", "package.json"), join(dir, "opencode", "package.json"))
     const result = spawnSync(join(dir, "bin", "agy-doctor"), [], {
       cwd: dir,
       env: { ...env, AGY_ADC_AUTH: "true" },
@@ -119,6 +121,7 @@ test("doctor does not require legacy Claude adapter files", async () => {
     })
     assert.equal(result.status, 0, result.stdout + result.stderr)
     assert.match(result.stdout, /agy-delegate\.sh executable/)
+    assert.match(result.stdout, /plugin version \d+\.\d+\.\d+/)
     assert.doesNotMatch(result.stdout, /hooks\/.*not executable/)
     assert.doesNotMatch(result.stdout, /\\.claude-plugin/)
   })

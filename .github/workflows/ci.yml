@@ -24,7 +24,7 @@ jobs:
         run: shellcheck --severity=warning scripts/*.sh tests/*.sh tests/fixtures/legacy/*.sh || true
 
       - name: Python compile
-        run: python3 -m py_compile scripts/measure-session.py
+        run: python3 -m py_compile scripts/measure-session.py scripts/agy-migrate.py
 
       - name: Validate JSON manifests
         run: |

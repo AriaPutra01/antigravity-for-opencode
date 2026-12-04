@@ -5,8 +5,8 @@
 > been rewritten for OpenCode. See [README](../README.md) for current usage.
 
 Symptom-first guide to every problem reported so far. **Start by running `agy-doctor`** —
-it diagnoses most of the below and prints the `agy` version, auth route, and platform
-warnings.
+it diagnoses most of the below and prints the `agy` version, auth route, plugin version,
+and platform warnings.
 
 ---
 
@@ -326,8 +326,9 @@ git pull in that checkout followed by an OpenCode restart:
 git -C <plugin-dir> pull
 ```
 
-`agy-doctor` reports the `agy` CLI version and the auth route it detected; it does not
-track a plugin version. Wrapper and plugin changes land in [CHANGELOG.md](../CHANGELOG.md).
+`agy-doctor` reports the `agy` CLI version, the auth route it detected, and the plugin
+version (last line), so a bug report can name the build it came from. Changes land in
+[CHANGELOG.md](../CHANGELOG.md).
 
 ---
 

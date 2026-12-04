@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# doctor.sh — read-only health check for the "Antigravity for Claude Code" plugin.
+# doctor.sh — read-only health check for the Antigravity OpenCode plugin.
 # Verifies the agy CLI is installed + authenticated and the plugin is wired up.
 #
 set -uo pipefail
@@ -708,6 +708,11 @@ if grep -qi microsoft /proc/version 2>/dev/null || [ -n "${WSL_DISTRO_NAME:-}" ]
   esac
 fi
 
+# 5. plugin version — bug reports need a build to point at
+PLUGIN_VER="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/opencode/package.json" 2>/dev/null | head -1)"
+if [ -n "$PLUGIN_VER" ]; then ok "plugin version $PLUGIN_VER"; else
+  warn "plugin version unknown"; info "opencode/package.json is missing or unreadable"
+fi
 echo ""
 if [ "$FAIL" -eq 0 ]; then echo "All checks passed — ready to delegate."; else
   echo "Some checks failed — see fixes above."; fi
